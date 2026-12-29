@@ -94,8 +94,12 @@
     if (field === 'payment') return d.paymentMethod ? 'ok' : 'missing';
     if (field === 'currency') return 'ok';
     if (field === 'quantity') return d.quantity !== null && d.quantity !== undefined ? 'ok' : initial;
-    if (field === 'unitPrice') return d.unitPrice !== null && d.unitPrice !== undefined ? 'ok' : initial;
+    if (field === 'unitPrice') {
+      const multiItems = d.receiptItems && d.receiptItems.length > 1 && d.quantity !== null;
+      return (d.unitPrice !== null && d.unitPrice !== undefined) || multiItems ? 'ok' : initial;
+    }
     if (field === 'items') return initial === 'ok' ? 'ok' : (d.description ? 'verify' : 'missing');
+    if (field === 'subtotal' || field === 'tax' || field === 'discount') return initial;
     return initial;
   }
 
@@ -105,10 +109,18 @@
     missing: { label: 'Missing', icon: 'alert-circle' }
   };
   const EXTRACTION_FIELDS = ['merchant', 'description', 'type', 'date', 'quantity', 'unitPrice', 'total', 'payment', 'currency', 'items'];
+  const OPTIONAL_EXTRACTION_FIELDS = ['subtotal', 'tax', 'discount'];
+
+  function activeExtractionFields(d) {
+    return EXTRACTION_FIELDS.concat(OPTIONAL_EXTRACTION_FIELDS.filter((f) => {
+      const s = imageFieldStatus(d, f);
+      return s && s !== 'n/a';
+    }));
+  }
 
   function extractionCounts(d) {
     const counts = { ok: 0, verify: 0, missing: 0 };
-    EXTRACTION_FIELDS.forEach((f) => {
+    activeExtractionFields(d).forEach((f) => {
       const s = imageFieldStatus(d, f);
       if (s === 'ok') counts.ok += 1;
       else if (s === 'missing') counts.missing += 1;
@@ -119,7 +131,7 @@
 
   function overallExtraction(d) {
     if (d.blockingIssues && d.blockingIssues.length) return { tone: 'rose', label: 'Manual correction required', icon: 'alert-triangle' };
-    const statuses = EXTRACTION_FIELDS.map((f) => imageFieldStatus(d, f));
+    const statuses = activeExtractionFields(d).map((f) => imageFieldStatus(d, f));
     if (statuses.some((s) => s === 'missing' || s === 'verify')) return { tone: 'amber', label: 'Review & verify', icon: 'info' };
     return { tone: 'emerald', label: 'Extracted', icon: 'check-circle' };
   }
@@ -146,9 +158,12 @@
   /* Re-validate a draft after the user edits structured fields. */
   function rebuildAfterEdit(draft, state, country, editedFields) {
     const c = KM.getCountry(country);
+    const isImage = draft.origin === 'image' && Boolean(draft.extraction);
     const d = Object.assign({}, draft, editedFields, { country, paymentMethodAssumed: false });
+    d.manuallyVerified = Boolean(editedFields.manuallyVerified);
     d.quantity = d.quantity === '' || d.quantity === null || d.quantity === undefined ? null : Number(d.quantity);
     d.unitPrice = d.unitPrice === '' || d.unitPrice === null || d.unitPrice === undefined ? null : Number(d.unitPrice);
+    const multiItemReceipt = isImage && draft.receiptItems && draft.receiptItems.length > 1;
     if (d.quantity !== null && d.unitPrice !== null) d.total = round2(d.quantity * d.unitPrice);
     else d.total = d.total === '' || d.total === null || d.total === undefined ? null : round2(Number(d.total));
     // A detected currency mismatch is only resolved when the user explicitly enters an amount in the workspace currency.
@@ -238,6 +253,34 @@
 
     if (d.incoterm && d.type !== 'income') d.incoterm = null;
 
+    /* Receipt arithmetic is re-checked against edited values; discrepancies are
+     * never silently corrected. Explicit manual verification can resolve them. */
+    if (isImage && draft.extraction) {
+      const v = KM.ImageProcessor.revalidateAmounts(draft, { total: d.total });
+      d.validation = v;
+      d.extraction = Object.assign({}, draft.extraction, { validation: v });
+      if (!v.ok) {
+        const msg = v.discrepancies.map((x) => x.message).join(' ');
+        if (d.manuallyVerified) {
+          d.confirmationReasons.push({ code: 'arithmetic_mismatch_verified', title: 'Arithmetic discrepancy — manually verified', message: `You confirmed the receipt arithmetic against the document. ${msg}`, blocking: false });
+        } else {
+          addBlock('arithmetic_mismatch', 'Receipt calculations do not match', `${msg} Values were not altered. Edit the amount or check “I manually verified the receipt” in Edit details before saving.`, 'total');
+        }
+      } else if (draft.validation && !draft.validation.ok && v.taxIncludedInTotal) {
+        d.confirmationReasons.push({ code: 'tax_already_included', title: 'Total already includes tax', message: 'The grand total already includes the tax line. Tax is recorded once — it is not added again.', blocking: false });
+      }
+      const totCheck = draft.extraction.total || {};
+      if (!totalChanged && !d.manuallyVerified && (totCheck.inferred || totCheck.ambiguous || totCheck.value === null)) {
+        const code = totCheck.ambiguous ? 'ambiguous_total' : (totCheck.value === null ? 'missing_total' : 'inferred_total');
+        const title = totCheck.ambiguous ? 'Multiple possible totals found' : (totCheck.value === null ? 'Total amount is missing' : 'Total was inferred, not printed');
+        addBlock(code, title, totCheck.note || 'Verify or edit the total amount, or check “I manually verified the receipt” in Edit details.', 'total');
+      }
+      const uncertain = d.extraction.uncertainFields || (d.extraction.fieldConfidence && d.extraction.fieldConfidence.uncertainFields) || [];
+      if (uncertain.length && !d.manuallyVerified) {
+        d.confirmationReasons.push({ code: 'field_confidence_review', title: 'Fields need manual verification', message: `Check these fields against the receipt: ${uncertain.join(', ')}.`, blocking: false });
+      }
+    }
+
     if (d.type !== 'other' && d.total > 0) {
       const dup = KM.Transactions.findDuplicate(state, { country, type: d.type, date: d.date, description: d.description, total: d.total, quantity: d.quantity });
       if (dup) {
@@ -267,7 +310,7 @@
         if (field === 'description') return d.description && d.description.trim().length >= 3 ? 'ok' : 'missing';
         if (field === 'payment') return d.paymentMethod ? 'ok' : 'missing';
         if (field === 'quantity') return d.quantity !== null && d.quantity !== undefined ? 'ok' : (prev.quantity === 'missing' ? 'missing' : 'verify');
-        if (field === 'unitPrice') return d.unitPrice !== null && d.unitPrice !== undefined ? 'ok' : (prev.unitPrice === 'missing' ? 'missing' : 'verify');
+        if (field === 'unitPrice') return (d.unitPrice !== null && d.unitPrice !== undefined) || (multiItemReceipt && d.quantity !== null) ? 'ok' : (prev.unitPrice === 'missing' ? 'missing' : 'verify');
         return prev[field] || 'verify';
       };
       Object.keys(changed).forEach((field) => {
@@ -278,7 +321,7 @@
       else if (draft.currencyMismatch) status.currency = 'ok';
       else status.currency = prev.currency || 'verify';
       d.fieldStatus = status;
-      d.extraction = Object.assign({}, draft.extraction, { fields: status, reviewed: true });
+      d.extraction = Object.assign({}, d.extraction, { fields: status, reviewed: true });
     }
 
     d.impact = computeImpact(d);
@@ -946,7 +989,9 @@
         const displayMoney = (v) => (isImage && d.currencyMismatch ? amountWithCurrency(v, d.currency) : money(v, country));
         const totalText = d.total !== null && d.total !== undefined ? displayMoney(d.total) : 'Not determined';
         const qtyText = d.quantity !== null && d.quantity !== undefined ? `${+Number(d.quantity).toFixed(3)}${d.unit ? ' ' + esc(d.unit) : ''}` : 'Not stated';
-        const priceText = d.unitPrice !== null && d.unitPrice !== undefined ? displayMoney(d.unitPrice) : 'Not stated';
+        const priceText = d.unitPrice !== null && d.unitPrice !== undefined
+          ? displayMoney(d.unitPrice)
+          : (d.receiptItems && d.receiptItems.length > 1 && d.quantity !== null ? 'Varies · see line items' : 'Not stated');
         const pmLabel = KM.UI.paymentLabel(d.paymentMethod);
         const reasonCount = d.confirmationReasons.length;
         const blocking = d.blockingIssues.length > 0;
@@ -968,23 +1013,52 @@
             ? `<span class="pv-mismatch">${esc(d.currency)} detected — workspace uses ${esc(c.currency)}</span>`
             : (ext.currency.value ? `${esc(c.currency)}` : `${esc(c.currency)} <em class="assumed-tag">assumed from workspace</em>`);
           const stepLabel = d.edited ? 'Edited by you' : 'Extracted — review before saving';
-          const itemList = (ext.items || []).map((it) => `${+Number(it.quantity).toFixed(3)} × ${it.description}`).join(' · ');
+          const rItems = ext.items || [];
           const itemStatus = st('items');
           const rawLines = String(ext.rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length;
+          const itemRowsHtml = rItems.length ? `<div class="pv-item-list">
+            <table class="receipt-item-table">
+              <thead><tr><th>Item</th><th class="ta-right">Qty</th><th class="ta-right">Unit price</th><th class="ta-right">Line total</th></tr></thead>
+              <tbody>${rItems.map((it) => {
+                const meta = it._meta || {};
+                const badge = meta.status === 'verify' ? '<span class="pv-status tone-verify" title="Verify this line">Verify</span>' : '';
+                return `<tr><td>${esc(it.name || it.description || '—')} ${badge}</td>
+                  <td class="ta-right num">${+Number(it.quantity).toFixed(3)}</td>
+                  <td class="ta-right num">${displayMoney(it.unitPrice)}</td>
+                  <td class="ta-right num">${displayMoney(it.lineTotal !== null && it.lineTotal !== undefined ? it.lineTotal : Number(it.quantity) * Number(it.unitPrice))}</td></tr>`;
+              }).join('')}</tbody>
+            </table>
+          </div>` : '';
+          const v = d.validation || ext.validation || {};
+          const summaryRows = [];
+          if (d.subtotal !== null && d.subtotal !== undefined) summaryRows.push(['Subtotal', displayMoney(d.subtotal), st('subtotal')]);
+          if (d.discount !== null && d.discount !== undefined && d.discount > 0) summaryRows.push(['Discount', `−${displayMoney(d.discount)}`, st('discount')]);
+          if (d.tax !== null && d.tax !== undefined && d.tax > 0) summaryRows.push(['Tax (included once)', displayMoney(d.tax), st('tax')]);
+          summaryRows.push(['Grand total', totalText, st('total')]);
+          const summaryHtml = `<div class="receipt-summary">
+            ${summaryRows.map(([label, val, status]) => {
+              const meta = status ? IMAGE_STATUS_META[status] : null;
+              return `<div class="receipt-summary-row"><span>${esc(label)}${meta && status !== 'ok' ? ` <span class="pv-status tone-${status}">${esc(meta.label)}</span>` : ''}</span><strong class="num">${val}</strong></div>`;
+            }).join('')}
+            ${v.ok === false ? `<p class="receipt-validation is-error">${KM.UI.icon('alert-triangle', 13)} ${esc((v.discrepancies || []).map((x) => x.message).join(' '))}</p>` : (v.taxIncludedInTotal ? `<p class="receipt-validation is-ok">${KM.UI.icon('check', 13)} Line totals and subtotal reconcile; grand total already includes tax (not counted twice).</p>` : '')}
+          </div>`;
 
           const imageCurrencyField = fieldBox(isImage ? 'Currency' : 'Country / currency', currencyValue, { status: st('currency'), missing: fMissing('currency') });
+          const typeNote = ext.classification && ext.classification.needsUserChoice ? '<div class="receipt-type-hint">Choose the transaction type in <strong>Edit details</strong> before saving.</div>' : '';
+          const dateText = KM.DateUtil.format(d.date) + (d.dateRaw ? ` <small class="pv-raw">(${esc(d.dateRaw)})</small>` : '');
           detailGrid = `<div class="pv-grid">
             ${fieldBox('Merchant / supplier', d.merchant ? esc(d.merchant) : 'Not recognised', { status: st('merchant'), missing: fMissing('merchant') })}
             ${fieldBox('Description', esc(d.description || '—'), { status: st('description'), missing: fMissing('description'), wide: false })}
-            ${fieldBox('Transaction type', `<span class="pv-badge tone-${KM.UI.typeTone(d.type)}">${KM.UI.icon(KM.UI.typeIcon(d.type), 14)}${esc(typeLabel)}</span>`, { status: st('type'), missing: fMissing('type') })}
-            ${fieldBox('Date', KM.DateUtil.format(d.date), { status: st('date'), missing: fMissing('date') })}
+            ${fieldBox('Transaction type', `<span class="pv-badge tone-${KM.UI.typeTone(d.type)}">${KM.UI.icon(KM.UI.typeIcon(d.type), 14)}${esc(typeLabel)}</span>${typeNote}`, { status: st('type'), missing: fMissing('type') })}
+            ${fieldBox('Date', dateText, { status: st('date'), missing: fMissing('date') })}
             ${fieldBox('Total amount', totalText, { status: st('total'), missing: fMissing('total') })}
             ${imageCurrencyField}
             ${fieldBox('Quantity', qtyText, { status: st('quantity'), missing: fMissing('quantity') })}
             ${fieldBox('Unit price', priceText, { status: st('unitPrice'), missing: fMissing('unitPrice') })}
             ${fieldBox('Payment method', esc(pmLabel), { status: st('payment'), assumed: d.paymentMethodAssumed, missing: fMissing('payment') })}
             ${fieldBox('Category', esc(d.category), {})}
-            ${fieldBox('Line items', itemList ? esc(itemList) : 'None recognised', { status: itemStatus, missing: itemStatus === 'missing', wide: true })}
+            ${fieldBox('Line items', itemRowsHtml || 'None recognised', { status: itemStatus, missing: itemStatus === 'missing', wide: true })}
+            ${fieldBox('Receipt totals &amp; arithmetic', summaryHtml, { status: v.ok === false ? 'missing' : 'ok', wide: true })}
             ${fieldBox('Country / workspace', `${KM.UI.flag(country)} ${esc(c.name)}`, {})}
             ${fieldBox('Taxable sales', esc(taxableText), {})}
             ${fieldBox('Extraction status', overallBadge, { status: overall.tone === 'emerald' ? 'ok' : overall.tone === 'rose' ? 'missing' : 'verify' })}
@@ -1170,6 +1244,8 @@
               <label class="check-field" id="ef-tax-wrap"><input type="checkbox" id="ef-taxable" ${d.taxable ? 'checked' : ''} ${d.type === 'income' || d.type === 'refund' ? '' : 'disabled'} /><span><strong>Taxable sale</strong><small>Only applies to Sales and Refunds. ${country === 'US' ? 'US tax is not modelled in this demo.' : 'Subject to the configured demo rule.'}</small></span></label>
             </div>
             <label class="field span-3" id="ef-credit-wrap" hidden><span>Related open credit sale <em>*</em></span><select id="ef-related"></select><small class="field-hint" id="ef-credit-hint"></small></label>
+            ${isImage && ((d.validation && !d.validation.ok) || (d.extraction.total && (d.extraction.total.inferred || d.extraction.total.ambiguous || d.extraction.total.value === null)) || (d.extraction.uncertainFields && d.extraction.uncertainFields.length))
+              ? `<div class="field span-3 field-check-row"><label class="check-field" id="ef-manual-wrap"><input type="checkbox" id="ef-manual-verify" ${d.manuallyVerified ? 'checked' : ''} /><span><strong>I manually verified the receipt</strong><small>I checked the flagged amounts, line items and uncertain OCR fields against the original receipt. Extracted values are not altered automatically.</small></span></label></div>` : ''}
             <label class="field span-3"><span>Notes (optional)</span><input type="text" id="ef-notes" maxlength="500" value="${esc(d.notes || '')}" placeholder="Any context for your accountant" /></label>
           </div>
           <p class="se-inline-error" id="se-edit-error" hidden></p>
@@ -1267,6 +1343,8 @@
           };
           const merchantEl = comp.querySelector('#ef-merchant');
           if (merchantEl) fields.merchant = merchantEl.value.trim() || null;
+          const manualEl = comp.querySelector('#ef-manual-verify');
+          if (manualEl) fields.manuallyVerified = manualEl.checked;
           draft = rebuildAfterEdit(draft, state, country, fields);
           stage = 'review';
           renderComposer();
