@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en" class="js">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1220" />
+  <meta name="description" content="KasMate — all-in-one business finance, multi-country tax assistant, and US export readiness. Finance, simplified." />
+  <title>KasMate — Finance, simplified.</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              navy: { 950: '#080E1A', 900: '#0B1220', 800: '#101828', 700: '#172033', 600: '#263247' },
+              emerald: { DEFAULT: '#10B981', 600: '#059669' },
+              brandblue: '#3B82F6'
+            },
+            fontFamily: {
+              sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+              display: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'sans-serif']
+            }
+          }
+        }
+      };
+    }
+  </script>
+
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- WELCOME / DEMO ACCESS -->
+  <div id="welcome-screen" class="welcome" aria-label="Welcome to KasMate">
+    <div class="welcome-bg" aria-hidden="true"></div>
+    <div class="welcome-inner">
+      <section class="welcome-copy">
+        <div class="welcome-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#10B981"/><path d="M10.5 8.5v15M10.5 16l8.2-7.5M10.5 16l9 7.5" stroke="#06241B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.4" cy="9.4" r="2.1" fill="#A7F3D0"/></svg>
+          </span>
+          <span class="brand-word">KasMate</span>
+          <span class="welcome-edition">OpenVerse '26 · Campus Code</span>
+        </div>
+
+        <div class="welcome-hero">
+          <p class="eyebrow eyebrow-dark"><span class="eyebrow-dot"></span>All-in-one business finance</p>
+          <h1>Finance,<br /><span>simplified.</span></h1>
+          <p class="welcome-lead">Describe a sale in plain language. KasMate structures it, checks it with you, and keeps every tax estimate explainable.</p>
+        </div>
+
+        <ul class="welcome-principles" aria-label="Product principles">
+          <li><span class="principle-ico" data-icon="message"></span><div><strong>Smart reading</strong><small>Casual input, structured records</small></div></li>
+          <li><span class="principle-ico" data-icon="calculator"></span><div><strong>Fixed rules</strong><small>Deterministic calculations only</small></div></li>
+          <li><span class="principle-ico" data-icon="shield"></span><div><strong>Audit cards</strong><small>Every estimate, fully traceable</small></div></li>
+        </ul>
+
+        <div class="welcome-access" id="welcome-access">
+          <div class="welcome-access-head">
+            <div>
+              <span class="demo-pill">INTERACTIVE PROTOTYPE</span>
+              <h2>Step into the demo workspace</h2>
+            </div>
+            <span class="welcome-lock" data-icon="lock"></span>
+          </div>
+          <p class="welcome-access-note">No account or password needed. Your data stays in this browser's local storage. Demo access is simulated — there is no real authentication.</p>
+          <div class="welcome-fields">
+            <label class="welcome-field">
+              <span>Business</span>
+              <select id="welcome-business" aria-label="Demo business"></select>
+            </label>
+            <label class="welcome-field">
+              <span>Starting country</span>
+              <select id="welcome-country" aria-label="Starting country">
+                <option value="ID">Indonesia · IDR</option>
+                <option value="IN">India · INR</option>
+                <option value="US">US Export · USD</option>
+              </select>
+            </label>
+          </div>
+          <button type="button" id="welcome-enter" class="btn btn-primary btn-lg btn-block">
+            <span>Enter demo workspace</span>
+            <span data-icon="arrow-right"></span>
+          </button>
+          <div class="welcome-meta">
+            <span><span data-icon="check"></span> 3 markets ready</span>
+            <span><span data-icon="check"></span> Local-only data</span>
+            <span><span data-icon="check"></span> No sign-up</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="welcome-stage" aria-hidden="true">
+        <canvas id="hero-canvas" aria-label="Abstract 3D financial intelligence sculpture"></canvas>
+        <div class="hero-fallback" id="hero-fallback"></div>
+        <div class="hero-vignette"></div>
+
+        <div class="hero-chip hero-chip-top">
+          <span class="chip-ico emerald" data-icon="sparkles"></span>
+          <div><small>SMART ENTRY</small><strong>“Sold 15 iced coffees @20k cash”</strong><span>→ Sales · 15 × Rp 20,000 = Rp 300,000</span></div>
+        </div>
+        <div class="hero-chip hero-chip-bottom">
+          <div class="chip-ring"><span>DEMO</span></div>
+          <div><small>AUDIT CARD</small><strong>Rule-based estimate</strong><span>Inputs · rule · formula · result</span></div>
+          <span class="chip-badge">Traceable</span>
+        </div>
+        <div class="hero-stage-caption">
+          <span class="dot-pulse"></span>
+          <span>Built for MSMEs, growing businesses &amp; accountants</span>
+        </div>
+      </section>
+    </div>
+    <div class="welcome-foot">
+      <span>© <span id="welcome-year"></span> KasMate</span>
+      <span>Finance, simplified.</span>
+    </div>
+  </div>
+
+  <!-- APPLICATION SHELL -->
+  <div id="app" class="app is-hidden">
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation"></aside>
+    <div id="sidebar-overlay" class="sidebar-overlay" hidden></div>
+    <div class="app-main">
+      <header id="topbar" class="topbar"></header>
+      <main id="view-root" class="view-root" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Data visualization & 3D (CDN) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- KasMate modules (classic scripts so index.html works directly from file://) -->
+  <script defer src="js/icons.js"></script>
+  <script defer src="js/country-rules.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/calculator.js"></script>
+  <script defer src="js/transactions.js"></script>
+  <script defer src="js/parser.js"></script>
+  <script defer src="js/invoices.js"></script>
+  <script defer src="js/animations.js"></script>
+  <script defer src="js/charts.js"></script>
+  <script defer src="js/three-scene.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/views-dashboard.js"></script>
+  <script defer src="js/views-smart-entry.js"></script>
+  <script defer src="js/views-cashbook.js"></script>
+  <script defer src="js/views-tax.js"></script>
+  <script defer src="js/views-invoices.js"></script>
+  <script defer src="js/views-misc.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
