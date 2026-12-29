@@ -22,7 +22,7 @@
     return v > 0 ? 'emerald' : 'rose';
   }
 
-  function impactChipsHtml(impact, country) {
+  function impactChipsHtml(impact, country, foreignCode) {
     const rows = [
       ['cash', 'Cash', impact.cash],
       ['revenue', 'Revenue', impact.revenue],
@@ -30,9 +30,19 @@
       ['taxableSales', 'Taxable sales', impact.taxableSales],
       ['receivables', 'Receivables', impact.receivables]
     ];
-    return rows.map(([key, label, v]) => `<div class="impact-chip tone-${impactTone(key, v)}">
-      <small>${esc(label)}</small><strong class="num">${v ? signed(v, country) : 'No change'}</strong>
-    </div>`).join('');
+    return rows.map(([key, label, v]) => {
+      let text = 'No change';
+      if (v) {
+        if (foreignCode) {
+          text = `${v > 0 ? '+' : '−'}${amountWithCurrency(Math.abs(v), foreignCode)}`;
+        } else {
+          text = signed(v, country);
+        }
+      }
+      return `<div class="impact-chip tone-${impactTone(key, v)}">
+      <small>${esc(label)}</small><strong class="num">${text}</strong>
+    </div>`;
+    }).join('');
   }
 
   function computeImpact(d) {
@@ -60,14 +70,94 @@
     }
   }
 
+  function amountWithCurrency(v, code) {
+    const n = Number(v) || 0;
+    const c = String(code || 'IDR').toUpperCase();
+    const locale = c === 'IDR' ? 'id-ID' : c === 'INR' ? 'en-IN' : 'en-US';
+    let formatted;
+    try { formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n); }
+    catch (_) { formatted = String(n); }
+    return `${c} ${formatted}`;
+  }
+
+  /* Status of an image-extraction field: green (ok), amber (verify) or red (missing). */
+  function imageFieldStatus(d, field) {
+    const ext = d.extraction || {};
+    if (d.fieldStatus && d.fieldStatus[field]) return d.fieldStatus[field];
+    const initial = (ext.fields && ext.fields[field]) || 'verify';
+    if (!d.edited) return initial;
+    if (field === 'type') return d.type === 'other' ? 'missing' : 'ok';
+    if (field === 'total') return d.total !== null && d.total !== undefined && d.total > 0 ? 'ok' : 'missing';
+    if (field === 'merchant') return d.merchant ? 'ok' : 'missing';
+    if (field === 'date') return d.date ? 'ok' : 'missing';
+    if (field === 'description') return d.description && d.description.trim().length >= 3 ? 'ok' : 'missing';
+    if (field === 'payment') return d.paymentMethod ? 'ok' : 'missing';
+    if (field === 'currency') return 'ok';
+    if (field === 'quantity') return d.quantity !== null && d.quantity !== undefined ? 'ok' : initial;
+    if (field === 'unitPrice') return d.unitPrice !== null && d.unitPrice !== undefined ? 'ok' : initial;
+    if (field === 'items') return initial === 'ok' ? 'ok' : (d.description ? 'verify' : 'missing');
+    return initial;
+  }
+
+  const IMAGE_STATUS_META = {
+    ok: { label: 'Clear', icon: 'check-circle' },
+    verify: { label: 'Verify', icon: 'alert-triangle' },
+    missing: { label: 'Missing', icon: 'alert-circle' }
+  };
+  const EXTRACTION_FIELDS = ['merchant', 'description', 'type', 'date', 'quantity', 'unitPrice', 'total', 'payment', 'currency', 'items'];
+
+  function extractionCounts(d) {
+    const counts = { ok: 0, verify: 0, missing: 0 };
+    EXTRACTION_FIELDS.forEach((f) => {
+      const s = imageFieldStatus(d, f);
+      if (s === 'ok') counts.ok += 1;
+      else if (s === 'missing') counts.missing += 1;
+      else counts.verify += 1;
+    });
+    return counts;
+  }
+
+  function overallExtraction(d) {
+    if (d.blockingIssues && d.blockingIssues.length) return { tone: 'rose', label: 'Manual correction required', icon: 'alert-triangle' };
+    const statuses = EXTRACTION_FIELDS.map((f) => imageFieldStatus(d, f));
+    if (statuses.some((s) => s === 'missing' || s === 'verify')) return { tone: 'amber', label: 'Review & verify', icon: 'info' };
+    return { tone: 'emerald', label: 'Extracted', icon: 'check-circle' };
+  }
+
+  /* Map Tesseract.js worker status events into one honest, real-progress bar. */
+  function mapOcrProgress(m) {
+    const status = String((m && m.status) || '').toLowerCase();
+    const p = Math.max(0, Math.min(1, Number(m && m.progress) || 0));
+    if (status === 'loading tesseract core') return { label: 'Loading OCR engine…', progress: 0.04 + p * 0.10 };
+    if (status === 'initializing tesseract') return { label: 'Starting OCR engine…', progress: 0.14 + p * 0.04 };
+    if (status === 'loading language traineddata') return { label: 'Loading English language data…', progress: 0.18 + p * 0.24 };
+    if (status === 'initializing api') return { label: 'Preparing text recognition…', progress: 0.42 + p * 0.06 };
+    if (status === 'recognizing text') return { label: 'Reading text from the image…', progress: 0.48 + p * 0.52 };
+    return { label: '', progress: null };
+  }
+
+  function sameNum(a, b) {
+    const aEmpty = a === null || a === undefined || a === '';
+    const bEmpty = b === null || b === undefined || b === '';
+    if (aEmpty || bEmpty) return aEmpty && bEmpty;
+    return Math.abs(Number(a) - Number(b)) < 0.005;
+  }
+
   /* Re-validate a draft after the user edits structured fields. */
   function rebuildAfterEdit(draft, state, country, editedFields) {
     const c = KM.getCountry(country);
-    const d = Object.assign({}, draft, editedFields, { country, currency: c.currency, currencyMismatch: false, paymentMethodAssumed: false });
+    const d = Object.assign({}, draft, editedFields, { country, paymentMethodAssumed: false });
     d.quantity = d.quantity === '' || d.quantity === null || d.quantity === undefined ? null : Number(d.quantity);
     d.unitPrice = d.unitPrice === '' || d.unitPrice === null || d.unitPrice === undefined ? null : Number(d.unitPrice);
     if (d.quantity !== null && d.unitPrice !== null) d.total = round2(d.quantity * d.unitPrice);
     else d.total = d.total === '' || d.total === null || d.total === undefined ? null : round2(Number(d.total));
+    // A detected currency mismatch is only resolved when the user explicitly enters an amount in the workspace currency.
+    const totalChanged = !sameNum(d.total, draft.total);
+    const keepMismatch = Boolean(draft.currencyMismatch) && !totalChanged;
+    d.currencyMismatch = keepMismatch;
+    d.currency = keepMismatch ? draft.currency : c.currency;
+    const typeChanged = d.type !== draft.type;
+    if (typeChanged) d.subcategory = null;
     d.taxable = (d.type === 'income' || d.type === 'refund') ? Boolean(editedFields.taxable) : false;
     d.category = KM.CATEGORY_BY_TYPE[d.type] || 'Other Transactions';
     d.confirmationReasons = []; d.blockingIssues = []; d.issues = []; d.assumptions = []; d.missing = [];
@@ -79,7 +169,18 @@
       d.blockingIssues.push({ field: field || code, message });
     };
     d.confirmationReasons.push({ code: 'edited', title: 'Details edited by you', message: 'You changed the extracted fields. Review the updated values and confirm to save them to the ledger.', blocking: false });
+    if (d.origin === 'image' && d.extraction) {
+      d.confirmationReasons.push({ code: 'image_ocr', title: 'Extracted from a receipt image', message: 'Fields were read with Tesseract.js OCR and normalised locally, then edited by you. OCR may still misread amounts, dates or item descriptions — double-check the values against the document before confirming.', blocking: false });
+      if (Number(d.extraction.confidence) < 50) {
+        d.confirmationReasons.push({ code: 'low_ocr_confidence_reviewed', title: 'Original OCR confidence was low', message: `Text recognition confidence was ${Math.round(Number(d.extraction.confidence) || 0)}%. You edited the details — verify every amount and date against the receipt before saving.`, blocking: false });
+      }
+    }
 
+    if (keepMismatch) {
+      const message = `Detected ${d.currency} but the active ${c.name} workspace uses ${c.currency}. KasMate never converts or mixes currencies silently. Enter the amount in ${c.currency} (or switch the country workspace) before saving.`;
+      addBlock('currency_mismatch', 'Currency mismatch', message, 'currency');
+      d.missing.push('currency');
+    }
     if (!d.description || d.description.trim().length < 3) {
       addBlock('description', 'Description is required', 'Add a clear description of at least 3 characters.', 'description');
       d.missing.push('description');
@@ -132,7 +233,7 @@
       }
       if (!d.description || d.type === 'debt_payment' && draft.type !== 'debt_payment') d.description = `${/udhar/i.test(draft.rawInput || '') ? 'Udhar repayment' : 'Customer debt repayment'} — ${d.customer || 'customer'}`;
     }
-    if (d.type === 'income' && (!d.subcategory || d.subcategory === 'Unclassified')) d.subcategory = country === 'US' ? 'Export sales' : 'Retail sales';
+    if (d.type === 'income' && (!d.subcategory || d.subcategory === 'Unclassified')) d.subcategory = country === 'US' ? 'Export sales' : (d.paymentMethod === 'credit' ? 'Wholesale' : 'Retail sales');
     if (d.type === 'expense' && (!d.subcategory || d.subcategory === 'Unclassified')) d.subcategory = 'Other';
 
     if (d.incoterm && d.type !== 'income') d.incoterm = null;
@@ -143,6 +244,43 @@
         addBlock('duplicate', 'Possible duplicate transaction', `This looks identical to ${dup.id} (${dup.description}, ${money(dup.total, country)}, ${KM.DateUtil.format(dup.date)}). Change the date or description if this is a separate transaction.`, 'duplicate');
       }
     }
+
+    /* Field-level statuses for image drafts: only fields the user actually changed clear their flag. */
+    if (draft.origin === 'image' && draft.extraction) {
+      const prev = (draft.extraction && draft.extraction.fields) || {};
+      const status = Object.assign({}, prev);
+      const changed = {
+        merchant: (d.merchant || null) !== (draft.merchant || null),
+        description: d.description !== draft.description,
+        type: typeChanged,
+        date: d.date !== draft.date,
+        quantity: !sameNum(d.quantity, draft.quantity),
+        unitPrice: !sameNum(d.unitPrice, draft.unitPrice),
+        total: totalChanged,
+        payment: d.paymentMethod !== draft.paymentMethod
+      };
+      const nextStatus = (field) => {
+        if (field === 'type') return d.type === 'other' ? 'missing' : 'ok';
+        if (field === 'total') return d.total !== null && d.total > 0 ? 'ok' : 'missing';
+        if (field === 'merchant') return d.merchant ? 'ok' : 'missing';
+        if (field === 'date') return d.date ? 'ok' : 'missing';
+        if (field === 'description') return d.description && d.description.trim().length >= 3 ? 'ok' : 'missing';
+        if (field === 'payment') return d.paymentMethod ? 'ok' : 'missing';
+        if (field === 'quantity') return d.quantity !== null && d.quantity !== undefined ? 'ok' : (prev.quantity === 'missing' ? 'missing' : 'verify');
+        if (field === 'unitPrice') return d.unitPrice !== null && d.unitPrice !== undefined ? 'ok' : (prev.unitPrice === 'missing' ? 'missing' : 'verify');
+        return prev[field] || 'verify';
+      };
+      Object.keys(changed).forEach((field) => {
+        if (changed[field]) status[field] = nextStatus(field);
+        else status[field] = prev[field] || 'verify';
+      });
+      if (keepMismatch) status.currency = 'missing';
+      else if (draft.currencyMismatch) status.currency = 'ok';
+      else status.currency = prev.currency || 'verify';
+      d.fieldStatus = status;
+      d.extraction = Object.assign({}, draft.extraction, { fields: status, reviewed: true });
+    }
+
     d.impact = computeImpact(d);
     d.suggestion = suggestionFor(d);
     d.needsConfirmation = true;
@@ -160,22 +298,22 @@
         ${KM.UI.pageHead({
           eyebrow: `Smart Entry · ${esc(c.workspaceLabel)}`,
           title: 'Say it like you’d tell your bookkeeper.',
-          subtitle: 'Describe a sale, expense, owner movement or debt collection in plain language. KasMate extracts structured fields, flags ambiguity, and waits for your confirmation before anything reaches the cashbook.',
-          actions: `<span class="engine-pill">${KM.UI.icon('sparkles', 16)}<span>Local rules parser</span><em>v1.0</em></span>`
+          subtitle: 'Describe a sale, expense, owner movement or debt collection in plain language — or upload a receipt image. KasMate extracts structured fields, flags ambiguity, and waits for your confirmation before anything reaches the cashbook.',
+          actions: `<span class="engine-pill">${KM.UI.icon('sparkles', 16)}<span>Local rules + browser OCR</span><em>v1.0</em></span>`
         })}
         <div class="se-layout">
           <section class="card se-composer-card enter-up" id="se-composer-card" aria-live="polite"></section>
           <aside class="se-side">
             <section class="card side-card enter-up">
-              <div class="card-head"><div><h2 class="card-title">How KasMate handles your words</h2><p class="card-sub">Reading is assisted. Arithmetic and classification are fixed rules.</p></div></div>
+              <div class="card-head"><div><h2 class="card-title">How KasMate handles your words &amp; receipts</h2><p class="card-sub">Reading is assisted. Arithmetic and classification are fixed rules.</p></div></div>
               <ol class="pipeline">
-                <li><span class="pipe-num">1</span><div><strong>Read locally</strong><p>Pattern rules extract type, item, quantity, price, payment method and currency cues.</p></div></li>
-                <li><span class="pipe-num">2</span><div><strong>Check with you</strong><p>Ambiguous or high-impact entries surface a safety confirmation with the financial impact explained.</p></div></li>
+                <li><span class="pipe-num">1</span><div><strong>Read locally</strong><p>Pattern rules extract fields from your words — or Tesseract.js OCR reads your receipt image inside this browser.</p></div></li>
+                <li><span class="pipe-num">2</span><div><strong>Check with you</strong><p>Ambiguous, missing or high-impact fields surface a safety confirmation with the financial impact explained.</p></div></li>
                 <li><span class="pipe-num">3</span><div><strong>Post to ledger</strong><p>Only confirmed records enter summaries, cash health and tax estimates. Nothing is saved before you confirm.</p></div></li>
               </ol>
               <div class="engine-note">
                 <span class="engine-note-ico">${KM.UI.icon('info', 16)}</span>
-                <p><strong>No external AI model is connected.</strong> This prototype uses deterministic JavaScript rules. A future Adaption Labs adapter can replace the extractor while keeping this confirmation flow.</p>
+                <p><strong>No external AI model is connected.</strong> Text entries use deterministic JavaScript rules. Receipt images are processed locally with Tesseract.js OCR (engine and language data load from a CDN on first use) and no image is uploaded to a server.</p>
               </div>
             </section>
             <section class="card side-card enter-up">
@@ -204,6 +342,7 @@
       const comp = root.querySelector('#se-composer-card');
       const side = root.querySelector('.se-side');
       let stage = 'input';
+      let inputMode = 'describe';
       let draft = null;
       let saved = null;
       let inputText = '';
@@ -212,31 +351,139 @@
       let unmounted = false;
       let parseCounter = 0;
       let focusInputAfter = true;
+      let focusImageSelector = null;
+
+      /* Image upload runtime state — the file and object URL never enter app state or storage. */
+      let imageFile = null;
+      let imageUrl = '';
+      let imageError = '';
+      let imageProbeToken = 0;
+      let ocrState = null;
+      let ocrWorker = null;
+      let ocrTimer = null;
+      let ocrToken = 0;
+
+      // Stop the browser from navigating away when a file is dropped outside the dropzone.
+      const preventFileDrop = (e) => {
+        const types = e.dataTransfer && e.dataTransfer.types ? Array.from(e.dataTransfer.types) : [];
+        if (types.includes('Files')) e.preventDefault();
+      };
+      root.addEventListener('dragover', preventFileDrop);
+      root.addEventListener('drop', preventFileDrop);
+
+      function tryRevoke(url) { if (url) { try { URL.revokeObjectURL(url); } catch (_) { /* ignore */ } } }
+      function revokeImageUrl() { if (imageUrl) { tryRevoke(imageUrl); imageUrl = ''; } }
+      function clearImage() {
+        imageProbeToken += 1;
+        revokeImageUrl();
+        imageFile = null;
+        imageError = '';
+      }
+      function cancelOcr() {
+        ocrToken += 1;
+        clearTimeout(ocrTimer);
+        ocrTimer = null;
+        const w = ocrWorker;
+        ocrWorker = null;
+        if (w) { try { w.terminate(); } catch (_) { /* ignore */ } }
+      }
+      function focusEl(el) {
+        if (!el) return;
+        try { el.focus({ preventScroll: true }); } catch (_) { try { el.focus(); } catch (__) { /* ignore */ } }
+      }
 
       /* ----------------------------- Input stage ----------------------------- */
-      function inputHtml() {
-        return `<form id="se-form" novalidate>
-          <div class="se-stage-head">
-            <span class="step-tag"><i>1</i> Describe</span>
-            <span class="stage-hint">${esc(c.name)} workspace · ${c.currency}</span>
-          </div>
-          <label class="sr-only" for="se-input">Describe a transaction in plain language</label>
-          <div class="se-input-wrap">
-            <textarea id="se-input" rows="3" maxlength="300" placeholder="${esc(placeholderFor(country))}" spellcheck="true">${esc(inputText)}</textarea>
-            <div class="se-input-foot"><span>${KM.UI.icon('message', 14)} Any mix of words and numbers — e.g. “@20k”, “150 ribu”, “3,000 rs”, “USD 8”</span><span id="se-count">${inputText.length} / 300</span></div>
-          </div>
-          <p class="se-inline-error" id="se-inline-error" hidden></p>
-          <div class="se-suggest">
-            <span class="se-suggest-label">Try an example</span>
-            <div class="se-chips">
-              ${examples.map((ex, i) => `<button type="button" class="se-chip" data-chip="${i}"><span class="chip-dot tone-${ex.tone}"></span>${esc(ex.text)}</button>`).join('')}
+      function modeTabsHtml() {
+        const tabs = [
+          { id: 'describe', label: 'Describe Transaction', icon: 'message' },
+          { id: 'image', label: 'Upload Receipt', icon: 'image' }
+        ];
+        return `<div class="se-mode-tabs" role="tablist" aria-label="Choose how to enter a transaction">
+          ${tabs.map((t) => {
+            const active = inputMode === t.id;
+            return `<button type="button" role="tab" id="se-tab-${t.id}" class="se-mode-tab ${active ? 'is-active' : ''}" data-se-mode="${t.id}" aria-selected="${active ? 'true' : 'false'}" aria-controls="se-panel-${t.id}" tabindex="${active ? '0' : '-1'}">
+              ${KM.UI.icon(t.icon, 16)}<span>${esc(t.label)}</span>${t.id === 'image' ? '<em>OCR</em>' : ''}
+            </button>`;
+          }).join('')}
+        </div>`;
+      }
+
+      function describePanelHtml() {
+        return `<div id="se-panel-describe" role="tabpanel" aria-labelledby="se-tab-describe" ${inputMode === 'describe' ? '' : 'hidden'}>
+          <form id="se-form" novalidate>
+            <div class="se-stage-head">
+              <span class="step-tag"><i>1</i> Describe</span>
+              <span class="stage-hint">${esc(c.name)} workspace · ${c.currency}</span>
             </div>
-          </div>
-          <div class="se-actions">
-            <span class="se-engine-inline">${KM.UI.icon('lock', 14)} Deterministic extraction · no AI model connected</span>
-            <button type="submit" class="btn btn-primary btn-lg" id="se-submit"><span class="btn-label">${KM.UI.icon('sparkles', 17)}<span>Read transaction</span></span><span class="btn-spinner" aria-hidden="true"></span></button>
-          </div>
-        </form>`;
+            <label class="sr-only" for="se-input">Describe a transaction in plain language</label>
+            <div class="se-input-wrap">
+              <textarea id="se-input" rows="3" maxlength="300" placeholder="${esc(placeholderFor(country))}" spellcheck="true">${esc(inputText)}</textarea>
+              <div class="se-input-foot"><span>${KM.UI.icon('message', 14)} Any mix of words and numbers — e.g. “@20k”, “150 ribu”, “3,000 rs”, “USD 8”</span><span id="se-count">${inputText.length} / 300</span></div>
+            </div>
+            <p class="se-inline-error" id="se-inline-error" hidden></p>
+            <div class="se-suggest">
+              <span class="se-suggest-label">Try an example</span>
+              <div class="se-chips">
+                ${examples.map((ex, i) => `<button type="button" class="se-chip" data-chip="${i}"><span class="chip-dot tone-${ex.tone}"></span>${esc(ex.text)}</button>`).join('')}
+              </div>
+            </div>
+            <div class="se-actions">
+              <span class="se-engine-inline">${KM.UI.icon('lock', 14)} Deterministic extraction · no AI model connected</span>
+              <button type="submit" class="btn btn-primary btn-lg" id="se-submit"><span class="btn-label">${KM.UI.icon('sparkles', 17)}<span>Read transaction</span></span><span class="btn-spinner" aria-hidden="true"></span></button>
+            </div>
+          </form>
+        </div>`;
+      }
+
+      function imagePanelHtml() {
+        const hasImage = Boolean(imageFile && imageUrl);
+        const preview = hasImage ? `
+          <div class="se-preview">
+            <div class="se-preview-thumb"><img src="${esc(imageUrl)}" alt="Selected receipt preview" /></div>
+            <div class="se-preview-info">
+              <span class="se-preview-ready">${KM.UI.icon('file-check', 14)} Image ready to read</span>
+              <strong class="se-preview-name" title="${esc(imageFile.name)}">${esc(imageFile.name)}</strong>
+              <small class="se-preview-meta">${esc(KM.ImageProcessor.fileTypeLabel(imageFile))} · ${esc(KM.ImageProcessor.formatBytes(imageFile.size))}</small>
+              <div class="se-preview-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="se-replace-image">${KM.UI.icon('refresh', 14)} Replace</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="se-replace-camera">${KM.UI.icon('camera', 14)} Camera</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="se-remove-image">${KM.UI.icon('trash', 14)} Remove</button>
+              </div>
+            </div>
+          </div>` : `
+          <div class="se-dropzone" id="se-dropzone" aria-label="Receipt upload area">
+            <span class="se-drop-icon">${KM.UI.icon('upload', 24)}</span>
+            <strong>Drop your receipt here</strong>
+            <p>or browse files from your device</p>
+            <div class="se-drop-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="se-browse-btn">${KM.UI.icon('image', 15)} Browse files</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="se-camera-btn">${KM.UI.icon('camera', 15)} Take photo</button>
+            </div>
+            <small class="se-drop-meta">Supported formats: JPG, PNG, WEBP · Maximum 10 MB</small>
+          </div>`;
+        return `<form id="se-image-form" class="se-image-form" novalidate>
+            <div class="se-stage-head">
+              <span class="step-tag"><i>1</i> Upload receipt</span>
+              <span class="stage-hint">${esc(c.name)} workspace · ${c.currency}</span>
+            </div>
+            <input type="file" id="se-file-input" class="se-file-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden />
+            <input type="file" id="se-camera-input" class="se-file-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" capture="environment" hidden />
+            ${preview}
+            <p class="se-inline-error se-image-error" id="se-image-error" role="alert" ${imageError ? '' : 'hidden'}>${KM.UI.icon('alert-circle', 15)}<span id="se-image-error-text">${esc(imageError || '')}</span></p>
+            <div class="se-privacy-note">${KM.UI.icon('lock', 14)}<span>Your document is processed locally in this browser. No image is uploaded to an external server.</span></div>
+            <div class="se-actions">
+              <span class="se-engine-inline">${KM.UI.icon('shield', 14)} Tesseract.js OCR · engine loads from a CDN on first use</span>
+              <button type="submit" class="btn btn-primary btn-lg" id="se-image-submit"><span class="btn-label">${KM.UI.icon('scan', 17)}<span>Extract transaction</span></span></button>
+            </div>
+          </form>`;
+      }
+
+      function inputHtml() {
+        return `<div class="se-input-stage">
+          ${modeTabsHtml()}
+          ${describePanelHtml()}
+          <div id="se-panel-image" role="tabpanel" aria-labelledby="se-tab-image" ${inputMode === 'image' ? '' : 'hidden'}>${imagePanelHtml()}</div>
+        </div>`;
       }
 
       function setProcessing(isProcessing) {
@@ -249,42 +496,243 @@
         if (label) label.textContent = isProcessing ? 'Reading transaction…' : 'Read transaction';
       }
 
+      function switchMode(mode, opts) {
+        opts = opts || {};
+        if (processing || mode === inputMode || (mode !== 'describe' && mode !== 'image')) return;
+        inputMode = mode;
+        imageError = '';
+        comp.querySelectorAll('[data-se-mode]').forEach((tab) => {
+          const active = tab.dataset.seMode === inputMode;
+          tab.classList.toggle('is-active', active);
+          tab.setAttribute('aria-selected', active ? 'true' : 'false');
+          tab.tabIndex = active ? 0 : -1;
+        });
+        const dp = comp.querySelector('#se-panel-describe');
+        const ip = comp.querySelector('#se-panel-image');
+        if (dp) dp.hidden = inputMode !== 'describe';
+        if (ip) {
+          ip.hidden = inputMode !== 'image';
+          if (inputMode === 'image') { ip.innerHTML = imagePanelHtml(); bindImagePanel(); }
+        }
+        if (inputMode === 'describe' && !opts.skipPanelFocus) {
+          const ta = comp.querySelector('#se-input');
+          if (ta) setTimeout(() => focusEl(ta), 20);
+        }
+      }
+
+      function bindModeTabs() {
+        const tabs = Array.from(comp.querySelectorAll('[data-se-mode]'));
+        tabs.forEach((tab) => {
+          tab.addEventListener('click', () => switchMode(tab.dataset.seMode));
+          tab.addEventListener('keydown', (e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault();
+            const idx = tabs.indexOf(tab);
+            let next = idx;
+            if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') next = 0;
+            else next = tabs.length - 1;
+            const target = tabs[next];
+            switchMode(target.dataset.seMode, { skipPanelFocus: true });
+            focusEl(target);
+          });
+        });
+      }
+
+      function showImageError(msg) {
+        imageError = msg || '';
+        const wrap = comp.querySelector('#se-image-error');
+        const txt = comp.querySelector('#se-image-error-text');
+        if (wrap) wrap.hidden = !imageError;
+        if (txt) txt.textContent = imageError;
+      }
+
+      function renderImagePanel(opts) {
+        opts = opts || {};
+        const ip = comp.querySelector('#se-panel-image');
+        if (!ip) return;
+        ip.innerHTML = imagePanelHtml();
+        bindImagePanel();
+        if (opts.focus && !unmounted) focusEl(comp.querySelector(opts.focus));
+      }
+
+      function acceptImageFile(file) {
+        if (processing || unmounted) return;
+        imageError = '';
+        const check = KM.ImageProcessor.validateFile(file);
+        if (!check.ok) {
+          imageError = check.error;
+          const wrap = comp.querySelector('#se-image-error');
+          const txt = comp.querySelector('#se-image-error-text');
+          if (wrap) wrap.hidden = false;
+          if (txt) txt.textContent = imageError;
+          return;
+        }
+        const token = ++imageProbeToken;
+        let probeUrl = '';
+        try { probeUrl = URL.createObjectURL(file); } catch (_) { probeUrl = ''; }
+        const commit = () => {
+          if (unmounted || token !== imageProbeToken) { tryRevoke(probeUrl); return; }
+          revokeImageUrl();
+          imageUrl = probeUrl;
+          imageFile = file;
+          imageError = '';
+          renderImagePanel({ focus: '#se-image-submit' });
+        };
+        if (!probeUrl || typeof Image === 'undefined') {
+          if (!probeUrl) {
+            imageError = 'This browser could not create a preview for that file. Try another JPG, PNG or WEBP image.';
+            renderImagePanel();
+            return;
+          }
+          commit();
+          return;
+        }
+        const probe = new Image();
+        probe.onload = commit;
+        probe.onerror = () => {
+          if (unmounted || token !== imageProbeToken) return;
+          tryRevoke(probeUrl);
+          imageError = 'This file could not be opened as an image. It may be corrupted — choose a JPG, PNG or WEBP photo or screenshot.';
+          const wrap = comp.querySelector('#se-image-error');
+          const txt = comp.querySelector('#se-image-error-text');
+          if (wrap) wrap.hidden = false;
+          if (txt) txt.textContent = imageError;
+        };
+        probe.src = probeUrl;
+      }
+
+      function removeImage() {
+        if (processing) return;
+        clearImage();
+        renderImagePanel({ focus: '#se-browse-btn' });
+      }
+
+      function bindImagePanel() {
+        const form = comp.querySelector('#se-image-form');
+        if (!form) return;
+        const fileInput = comp.querySelector('#se-file-input');
+        const cameraInput = comp.querySelector('#se-camera-input');
+        const dropzone = comp.querySelector('#se-dropzone');
+        const openBrowse = () => { if (fileInput) { try { fileInput.click(); } catch (_) { /* ignore */ } } };
+        const openCamera = () => { if (cameraInput) { try { cameraInput.click(); } catch (_) { /* ignore */ } } };
+        const onPick = (input) => {
+          input.addEventListener('change', () => {
+            const files = input.files ? Array.from(input.files) : [];
+            input.value = '';
+            if (!files.length) return;
+            if (files.length > 1) {
+              showImageError('Please upload one receipt image at a time.');
+              return;
+            }
+            acceptImageFile(files[0]);
+          });
+        };
+        if (fileInput) onPick(fileInput);
+        if (cameraInput) onPick(cameraInput);
+        const browseBtn = comp.querySelector('#se-browse-btn');
+        const cameraBtn = comp.querySelector('#se-camera-btn');
+        const replaceBtn = comp.querySelector('#se-replace-image');
+        const replaceCam = comp.querySelector('#se-replace-camera');
+        const removeBtn = comp.querySelector('#se-remove-image');
+        if (browseBtn) browseBtn.addEventListener('click', openBrowse);
+        if (cameraBtn) cameraBtn.addEventListener('click', openCamera);
+        if (replaceBtn) replaceBtn.addEventListener('click', openBrowse);
+        if (replaceCam) replaceCam.addEventListener('click', openCamera);
+        if (removeBtn) removeBtn.addEventListener('click', removeImage);
+        if (dropzone) {
+          dropzone.addEventListener('click', (e) => {
+            if (e.target.closest('button, input')) return;
+            openBrowse();
+          });
+          ['dragenter', 'dragover'].forEach((evt) => dropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+            dropzone.classList.add('is-dragover');
+          }));
+          dropzone.addEventListener('dragleave', (e) => {
+            if (e.relatedTarget && dropzone.contains(e.relatedTarget)) return;
+            dropzone.classList.remove('is-dragover');
+          });
+          dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropzone.classList.remove('is-dragover');
+            if (processing) return;
+            const files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+            if (!files.length) {
+              showImageError('No image file was found in that drop. Drop a JPG, PNG or WEBP receipt image.');
+              return;
+            }
+            if (files.length > 1) {
+              showImageError('Please upload one receipt image at a time.');
+              return;
+            }
+            acceptImageFile(files[0]);
+          });
+        }
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (processing) return;
+          if (!imageFile || !imageUrl) {
+            showImageError('Choose a receipt image first — drop a file, browse, or take a photo.');
+            const browse = comp.querySelector('#se-browse-btn');
+            if (browse) focusEl(browse);
+            return;
+          }
+          startOcr();
+        });
+      }
+
       function bindInput() {
+        bindModeTabs();
         const form = comp.querySelector('#se-form');
         const ta = comp.querySelector('#se-input');
         const count = comp.querySelector('#se-count');
         const err = comp.querySelector('#se-inline-error');
-        if (!form || !ta) return;
-        ta.addEventListener('input', () => {
-          inputText = ta.value;
-          count.textContent = `${ta.value.length} / 300`;
-          if (err) err.hidden = true;
-        });
-        ta.addEventListener('keydown', (e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); }
-        });
-        comp.querySelectorAll('[data-chip]').forEach((btn) => btn.addEventListener('click', () => {
-          const ex = examples[Number(btn.dataset.chip)];
-          if (!ex) return;
-          inputText = ex.text;
-          ta.value = ex.text;
-          count.textContent = `${ex.text.length} / 300`;
-          ta.focus();
-          if (err) err.hidden = true;
-        }));
-        form.addEventListener('submit', (e) => {
-          e.preventDefault();
-          if (processing) return;
-          const raw = ta.value.trim();
-          inputText = ta.value;
-          if (!raw) {
-            if (err) { err.textContent = 'Describe what happened first — for example, “Sold 15 iced coffees @20k cash”.'; err.hidden = false; }
+        if (form && ta) {
+          ta.addEventListener('input', () => {
+            inputText = ta.value;
+            count.textContent = `${ta.value.length} / 300`;
+            if (err) err.hidden = true;
+          });
+          ta.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); }
+          });
+          comp.querySelectorAll('[data-chip]').forEach((btn) => btn.addEventListener('click', () => {
+            const ex = examples[Number(btn.dataset.chip)];
+            if (!ex) return;
+            inputText = ex.text;
+            ta.value = ex.text;
+            count.textContent = `${ex.text.length} / 300`;
             ta.focus();
-            return;
-          }
-          runParse(raw);
-        });
-        if (focusInputAfter) { focusInputAfter = false; setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); } }, 30); }
+            if (err) err.hidden = true;
+          }));
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (processing) return;
+            const raw = ta.value.trim();
+            inputText = ta.value;
+            if (!raw) {
+              if (err) { err.textContent = 'Describe what happened first — for example, “Sold 15 iced coffees @20k cash”.'; err.hidden = false; }
+              ta.focus();
+              return;
+            }
+            runParse(raw);
+          });
+        }
+        bindImagePanel();
+        if (focusImageSelector) {
+          const sel = focusImageSelector;
+          focusImageSelector = null;
+          focusInputAfter = false;
+          setTimeout(() => { if (!unmounted) focusEl(comp.querySelector(sel)); }, 30);
+        } else if (focusInputAfter) {
+          focusInputAfter = false;
+          if (inputMode === 'describe' && ta) setTimeout(() => { if (!unmounted) focusEl(ta); }, 30);
+        }
       }
 
       function runParse(raw) {
@@ -298,6 +746,7 @@
           if (unmounted || token !== parseCounter) return;
           try {
             draft = KM.Parser.parse(raw, { country, state, date: KM.DateUtil.today() });
+            processing = false;
             stage = 'review';
             renderComposer();
           } catch (e) {
@@ -308,21 +757,196 @@
         }, KM.Motion.isReduced() ? 40 : 380);
       }
 
+      /* --------------------------- OCR processing stage ----------------------- */
+      const OCR_STEPS = [
+        { title: 'Reading document', desc: 'Tesseract.js OCR runs locally in this browser — the image never leaves your device.' },
+        { title: 'Extracting transaction details', desc: 'Normalising totals, dates, line items and currency cues with local deterministic rules.' },
+        { title: 'Preparing transaction preview', desc: 'Building an editable draft for your safety confirmation.' }
+      ];
+
+      function ocrHtml() {
+        const st = ocrState || { step: 1, progress: 0, statusText: 'Loading OCR engine…' };
+        const pct = Math.round(Math.max(0, Math.min(1, st.progress || 0)) * 100);
+        const stepsHtml = OCR_STEPS.map((s, i) => {
+          const n = i + 1;
+          const cls = n < st.step ? 'is-done' : n === st.step ? 'is-active' : 'is-pending';
+          const mark = n < st.step ? KM.UI.icon('check', 14) : (n === st.step ? '<span class="ocr-spinner" aria-hidden="true"></span>' : String(n));
+          return `<li class="ocr-step ${cls}">
+            <span class="ocr-step-mark">${mark}</span>
+            <div class="ocr-step-copy">
+              <strong>${esc(s.title)}</strong>
+              <p>${esc(s.desc)}</p>
+              ${n === 1 ? `<div class="ocr-progress" id="se-ocr-progress" role="progressbar" aria-label="Text recognition progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+                <div class="ocr-progress-track"><span class="ocr-progress-fill" id="se-ocr-progress-fill" style="width:${pct}%"></span></div>
+                <div class="ocr-progress-meta"><span id="se-ocr-status" aria-live="polite">${esc(st.statusText || 'Loading OCR engine…')}</span><strong id="se-ocr-percent">${pct}%</strong></div>
+              </div>` : ''}
+            </div>
+          </li>`;
+        }).join('');
+        return `<div class="se-ocr-stage">
+          <div class="se-stage-head">
+            <span class="step-tag"><i>1</i> Read receipt</span>
+            <span class="stage-hint">${esc(c.name)} workspace · ${c.currency}</span>
+          </div>
+          <div class="ocr-doc-row">
+            ${imageUrl ? `<span class="ocr-doc-thumb"><img src="${esc(imageUrl)}" alt="Receipt being processed" /></span>` : `<span class="ocr-doc-thumb ocr-doc-thumb-fallback">${KM.UI.icon('receipt', 24)}</span>`}
+            <div class="ocr-doc-copy">
+              <strong>${esc(imageFile ? imageFile.name : 'Receipt image')}</strong>
+              <small>${imageFile ? `${esc(KM.ImageProcessor.fileTypeLabel(imageFile))} · ${esc(KM.ImageProcessor.formatBytes(imageFile.size))}` : 'Processing locally'}</small>
+            </div>
+            <span class="ocr-local-pill">${KM.UI.icon('lock', 13)} Local processing</span>
+          </div>
+          <ol class="ocr-steps">${stepsHtml}</ol>
+          <div class="se-actions">
+            <span class="se-engine-inline">${KM.UI.icon('info', 14)} First use downloads the OCR engine and English data from a CDN.</span>
+            <button type="button" class="btn btn-ghost" id="se-ocr-cancel">Cancel</button>
+          </div>
+        </div>`;
+      }
+
+      function bindOcrStage() {
+        const cancel = comp.querySelector('#se-ocr-cancel');
+        if (cancel) cancel.addEventListener('click', () => {
+          cancelOcr();
+          clearTimeout(ocrTimer);
+          processing = false;
+          ocrState = null;
+          stage = 'input';
+          inputMode = 'image';
+          focusImageSelector = '#se-image-submit';
+          renderComposer();
+        });
+      }
+
+      function updateOcrProgressUi() {
+        if (!ocrState || stage !== 'ocr' || unmounted) return;
+        const pct = Math.round(Math.max(0, Math.min(1, ocrState.progress || 0)) * 100);
+        const statusText = ocrState.statusText || 'Loading OCR engine…';
+        if (ocrState._lastPct === pct && ocrState._lastStatus === statusText) return;
+        ocrState._lastPct = pct;
+        ocrState._lastStatus = statusText;
+        const fill = comp.querySelector('#se-ocr-progress-fill');
+        const wrap = comp.querySelector('#se-ocr-progress');
+        const pctEl = comp.querySelector('#se-ocr-percent');
+        const statusEl = comp.querySelector('#se-ocr-status');
+        if (fill) fill.style.width = `${pct}%`;
+        if (wrap) wrap.setAttribute('aria-valuenow', String(pct));
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        if (statusEl) statusEl.textContent = statusText;
+      }
+
+      function failOcr(message) {
+        if (unmounted) return;
+        cancelOcr();
+        ocrWorker = null;
+        processing = false;
+        ocrState = null;
+        imageError = message || 'Text recognition failed while processing this image. Check the image and try again, or enter the transaction manually.';
+        stage = 'input';
+        inputMode = 'image';
+        focusImageSelector = '#se-image-submit';
+        renderComposer();
+      }
+
+      function startOcr() {
+        if (!imageFile || !imageUrl || processing || unmounted) return;
+        cancelOcr();
+        const token = ++ocrToken;
+        const file = imageFile;
+        const fileName = file.name;
+        const fileSize = file.size;
+        processing = true;
+        imageError = '';
+        ocrState = { token, step: 1, progress: 0, statusText: 'Loading OCR engine…', _lastPct: -1, _lastStatus: '' };
+        stage = 'ocr';
+        renderComposer();
+        KM.ImageProcessor.recognizeImage(file, {
+          onProgress: (m) => {
+            if (unmounted || !ocrState || token !== ocrToken) return;
+            const mapped = mapOcrProgress(m);
+            if (mapped.progress !== null) ocrState.progress = Math.max(ocrState.progress, mapped.progress);
+            if (mapped.label) ocrState.statusText = mapped.label;
+            updateOcrProgressUi();
+          },
+          isCancelled: () => unmounted || token !== ocrToken,
+          registerWorker: (w) => { if (token === ocrToken) ocrWorker = w; }
+        }).then((res) => {
+          if (unmounted || token !== ocrToken) return;
+          ocrWorker = null;
+          ocrState.step = 2;
+          ocrState.progress = 1;
+          ocrState.statusText = 'Document read';
+          ocrState._lastPct = -1;
+          renderComposer({ scroll: false });
+          ocrTimer = setTimeout(() => {
+            if (unmounted || token !== ocrToken) return;
+            let nextDraft;
+            try {
+              nextDraft = KM.ImageProcessor.buildDraft(res, { country, state, fileName, fileSize });
+            } catch (err) {
+              console.error(err);
+              failOcr('Could not structure the text read from this receipt. Try a clearer image or enter the transaction manually.');
+              return;
+            }
+            draft = nextDraft;
+            ocrState.step = 3;
+            ocrState._lastPct = -1;
+            renderComposer({ scroll: false });
+            ocrTimer = setTimeout(() => {
+              if (unmounted || token !== ocrToken) return;
+              processing = false;
+              ocrState = null;
+              stage = 'review';
+              renderComposer();
+            }, KM.Motion.isReduced() ? 40 : 220);
+          }, KM.Motion.isReduced() ? 40 : 200);
+        }).catch((err) => {
+          if (unmounted || token !== ocrToken) return;
+          if (err && err.code === 'OCR_CANCELLED') return;
+          console.warn('[KasMate] OCR error', err);
+          failOcr((err && (err.userMessage || err.message)) || 'Text recognition failed while processing this image. Check your connection and try again, or enter the transaction manually.');
+        });
+      }
+
       /* ----------------------------- Review stage ---------------------------- */
       function missingMark(field) { return draft.missing && draft.missing.includes(field); }
       function fieldBox(label, value, opts) {
         opts = opts || {};
-        return `<div class="pv-field ${opts.missing ? 'is-missing' : ''} ${opts.wide ? 'span-2' : ''}">
-          <small>${esc(label)}${opts.assumed ? ' <em class="assumed-tag">assumed</em>' : ''}</small>
+        const st = opts.status || null;
+        const meta = st ? (IMAGE_STATUS_META[st] || IMAGE_STATUS_META.verify) : null;
+        const cls = [
+          'pv-field',
+          (opts.missing || st === 'missing') ? 'is-missing' : '',
+          st === 'verify' ? 'is-verify' : '',
+          st === 'ok' ? 'is-ok' : '',
+          st ? 'has-status' : '',
+          opts.wide ? 'span-2' : ''
+        ].filter(Boolean).join(' ');
+        return `<div class="${cls}">
+          <small>${esc(label)}${opts.assumed ? ' <em class="assumed-tag">assumed</em>' : ''}${meta ? `<span class="pv-status tone-${st}">${KM.UI.icon(meta.icon, 11)}${esc(meta.label)}</span>` : ''}</small>
           <strong>${value}</strong>
+        </div>`;
+      }
+
+      function ocrNoticeHtml() {
+        return `<div class="ocr-notice" role="note">
+          <span class="ocr-notice-ico">${KM.UI.icon('alert-triangle', 17)}</span>
+          <p><strong>Please review the extracted information.</strong> OCR may misread amounts, dates, or item descriptions.</p>
         </div>`;
       }
 
       function reviewHtml() {
         const d = draft;
-        const totalText = d.total !== null && d.total !== undefined ? money(d.total, country) : 'Not determined';
+        const isImage = d.origin === 'image' && Boolean(d.extraction);
+        const ext = isImage ? d.extraction : null;
+        const overall = isImage ? overallExtraction(d) : null;
+        const counts = isImage ? extractionCounts(d) : null;
+        const st = (field) => (isImage ? imageFieldStatus(d, field) : undefined);
+        const fMissing = (field) => (isImage ? imageFieldStatus(d, field) === 'missing' : missingMark(field));
+        const displayMoney = (v) => (isImage && d.currencyMismatch ? amountWithCurrency(v, d.currency) : money(v, country));
+        const totalText = d.total !== null && d.total !== undefined ? displayMoney(d.total) : 'Not determined';
         const qtyText = d.quantity !== null && d.quantity !== undefined ? `${+Number(d.quantity).toFixed(3)}${d.unit ? ' ' + esc(d.unit) : ''}` : 'Not stated';
-        const priceText = d.unitPrice !== null && d.unitPrice !== undefined ? money(d.unitPrice, country) : 'Not stated';
+        const priceText = d.unitPrice !== null && d.unitPrice !== undefined ? displayMoney(d.unitPrice) : 'Not stated';
         const pmLabel = KM.UI.paymentLabel(d.paymentMethod);
         const reasonCount = d.confirmationReasons.length;
         const blocking = d.blockingIssues.length > 0;
@@ -331,23 +955,93 @@
           ? (d.taxable ? (d.country === 'US' ? 'No — US tax not modelled' : 'Yes — subject to configured demo rule') : 'No — excluded from taxable sales')
           : 'No — outside the tax base';
 
-        const detailGrid = `<div class="pv-grid">
-          ${fieldBox('Transaction type', `<span class="pv-badge tone-${KM.UI.typeTone(d.type)}">${KM.UI.icon(KM.UI.typeIcon(d.type), 14)}${esc(typeLabel)}</span>`, { missing: missingMark('type') })}
-          ${fieldBox('Category', esc(d.category), { missing: missingMark('type') })}
-          ${fieldBox('Country / currency', `${KM.UI.flag(country)} ${esc(c.name)} · ${c.currency}`, {})}
-          ${fieldBox('Item / description', esc(d.item || d.description || '—'))}
-          ${fieldBox('Quantity', qtyText, { missing: missingMark('quantity') })}
-          ${fieldBox('Unit price', priceText, { missing: missingMark('unitPrice') })}
-          ${fieldBox('Total amount', totalText, { missing: missingMark('total'), wide: false })}
-          ${fieldBox('Payment method', esc(pmLabel), { assumed: d.paymentMethodAssumed })}
-          ${fieldBox('Date', KM.DateUtil.format(d.date), {})}
-          ${fieldBox('Taxable sales', esc(taxableText), {})}
-          ${fieldBox('Customer', d.customer ? esc(d.customer) : '—', {})}
-          ${fieldBox('Confirmation status', d.needsConfirmation ? '<span class="badge badge-amber"><span class="badge-dot"></span>Needs confirmation</span>' : '<span class="badge badge-emerald"><span class="badge-dot"></span>Ready to confirm</span>', {})}
-          ${d.incoterm ? fieldBox('Incoterm', esc(d.incoterm), {}) : ''}
-          ${d.subcategory ? fieldBox('Subcategory', esc(d.subcategory), {}) : ''}
-          ${d.appliedCredit ? fieldBox('Linked credit sale', `${esc(d.appliedCredit.id)} · ${esc(d.appliedCredit.description)} · outstanding ${money(d.appliedCredit.outstanding, country)}`, { wide: true }) : ''}
-        </div>`;
+        let detailGrid;
+        let originHtml;
+        let extractionStatusHtml = '';
+        let rawOcrHtml = '';
+        let engineLabel = `${KM.UI.icon('sparkles', 13)} Local deterministic parser · ${esc(d.parserVersion || '1.0.0')}`;
+
+        if (isImage) {
+          const confPct = Math.round(Math.max(0, Math.min(100, Number(ext.confidence) || 0)));
+          const overallBadge = `<span class="badge badge-${overall.tone === 'emerald' ? 'emerald' : overall.tone === 'rose' ? 'rose' : 'amber'}"><span class="badge-dot"></span>${esc(overall.label)}</span>`;
+          const currencyValue = d.currencyMismatch
+            ? `<span class="pv-mismatch">${esc(d.currency)} detected — workspace uses ${esc(c.currency)}</span>`
+            : (ext.currency.value ? `${esc(c.currency)}` : `${esc(c.currency)} <em class="assumed-tag">assumed from workspace</em>`);
+          const stepLabel = d.edited ? 'Edited by you' : 'Extracted — review before saving';
+          const itemList = (ext.items || []).map((it) => `${+Number(it.quantity).toFixed(3)} × ${it.description}`).join(' · ');
+          const itemStatus = st('items');
+          const rawLines = String(ext.rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length;
+
+          const imageCurrencyField = fieldBox(isImage ? 'Currency' : 'Country / currency', currencyValue, { status: st('currency'), missing: fMissing('currency') });
+          detailGrid = `<div class="pv-grid">
+            ${fieldBox('Merchant / supplier', d.merchant ? esc(d.merchant) : 'Not recognised', { status: st('merchant'), missing: fMissing('merchant') })}
+            ${fieldBox('Description', esc(d.description || '—'), { status: st('description'), missing: fMissing('description'), wide: false })}
+            ${fieldBox('Transaction type', `<span class="pv-badge tone-${KM.UI.typeTone(d.type)}">${KM.UI.icon(KM.UI.typeIcon(d.type), 14)}${esc(typeLabel)}</span>`, { status: st('type'), missing: fMissing('type') })}
+            ${fieldBox('Date', KM.DateUtil.format(d.date), { status: st('date'), missing: fMissing('date') })}
+            ${fieldBox('Total amount', totalText, { status: st('total'), missing: fMissing('total') })}
+            ${imageCurrencyField}
+            ${fieldBox('Quantity', qtyText, { status: st('quantity'), missing: fMissing('quantity') })}
+            ${fieldBox('Unit price', priceText, { status: st('unitPrice'), missing: fMissing('unitPrice') })}
+            ${fieldBox('Payment method', esc(pmLabel), { status: st('payment'), assumed: d.paymentMethodAssumed, missing: fMissing('payment') })}
+            ${fieldBox('Category', esc(d.category), {})}
+            ${fieldBox('Line items', itemList ? esc(itemList) : 'None recognised', { status: itemStatus, missing: itemStatus === 'missing', wide: true })}
+            ${fieldBox('Country / workspace', `${KM.UI.flag(country)} ${esc(c.name)}`, {})}
+            ${fieldBox('Taxable sales', esc(taxableText), {})}
+            ${fieldBox('Extraction status', overallBadge, { status: overall.tone === 'emerald' ? 'ok' : overall.tone === 'rose' ? 'missing' : 'verify' })}
+            ${fieldBox('Confirmation status', d.needsConfirmation ? '<span class="badge badge-amber"><span class="badge-dot"></span>Needs confirmation</span>' : '<span class="badge badge-emerald"><span class="badge-dot"></span>Ready to confirm</span>', {})}
+            ${d.customer ? fieldBox('Customer', esc(d.customer), {}) : ''}
+            ${d.incoterm ? fieldBox('Incoterm', esc(d.incoterm), {}) : ''}
+            ${d.subcategory ? fieldBox('Subcategory', esc(d.subcategory), {}) : ''}
+            ${d.appliedCredit ? fieldBox('Linked credit sale', `${esc(d.appliedCredit.id)} · ${esc(d.appliedCredit.description)} · outstanding ${money(d.appliedCredit.outstanding, country)}`, { wide: true }) : ''}
+          </div>`;
+
+          originHtml = `<div class="se-quote se-quote-image">
+            ${imageUrl ? `<span class="se-quote-thumb"><img src="${esc(imageUrl)}" alt="Uploaded receipt preview" /></span>` : `<span class="se-quote-thumb se-quote-thumb-fallback">${KM.UI.icon('receipt', 22)}</span>`}
+            <div>
+              <small>RECEIPT IMAGE · ${esc(c.name)} workspace · ${esc(c.currency)}</small>
+              <p class="se-quote-filename">${esc(ext.fileName || d.rawInput)}</p>
+              <span class="se-quote-meta">${ext.fileSize ? `${esc(KM.ImageProcessor.formatBytes(ext.fileSize))} · ` : ''}OCR confidence ${confPct}% · ${esc(stepLabel)}</span>
+            </div>
+          </div>`;
+
+          extractionStatusHtml = `<div class="ocr-status-panel tone-${overall.tone}">
+            <span class="ocr-status-ico">${KM.UI.icon(overall.icon, 19)}</span>
+            <div class="ocr-status-copy">
+              <strong>Extraction status: ${esc(overall.label)}</strong>
+              <p>${counts.ok} clear · ${counts.verify} to verify · ${counts.missing} missing · OCR confidence ${confPct}%</p>
+            </div>
+            ${overallBadge}
+          </div>`;
+
+          rawOcrHtml = `<details class="ocr-raw">
+            <summary>${KM.UI.icon('file-text', 14)}<span>Original OCR text</span><em>${rawLines ? `${rawLines} line${rawLines === 1 ? '' : 's'} read` : 'No text read'}</em></summary>
+            <pre>${esc(String(ext.rawText || '').trim() || 'No text was recognised in this image.')}</pre>
+          </details>`;
+
+          engineLabel = `${KM.UI.icon('scan', 13)} Tesseract.js OCR + local rules · v${esc(d.parserVersion || '1.0.0')}`;
+        } else {
+          detailGrid = `<div class="pv-grid">
+            ${fieldBox('Transaction type', `<span class="pv-badge tone-${KM.UI.typeTone(d.type)}">${KM.UI.icon(KM.UI.typeIcon(d.type), 14)}${esc(typeLabel)}</span>`, { missing: missingMark('type') })}
+            ${fieldBox('Category', esc(d.category), { missing: missingMark('type') })}
+            ${fieldBox('Country / currency', `${KM.UI.flag(country)} ${esc(c.name)} · ${c.currency}`, {})}
+            ${fieldBox('Item / description', esc(d.item || d.description || '—'))}
+            ${fieldBox('Quantity', qtyText, { missing: missingMark('quantity') })}
+            ${fieldBox('Unit price', priceText, { missing: missingMark('unitPrice') })}
+            ${fieldBox('Total amount', totalText, { missing: missingMark('total'), wide: false })}
+            ${fieldBox('Payment method', esc(pmLabel), { assumed: d.paymentMethodAssumed })}
+            ${fieldBox('Date', KM.DateUtil.format(d.date), {})}
+            ${fieldBox('Taxable sales', esc(taxableText), {})}
+            ${fieldBox('Customer', d.customer ? esc(d.customer) : '—', {})}
+            ${fieldBox('Confirmation status', d.needsConfirmation ? '<span class="badge badge-amber"><span class="badge-dot"></span>Needs confirmation</span>' : '<span class="badge badge-emerald"><span class="badge-dot"></span>Ready to confirm</span>', {})}
+            ${d.incoterm ? fieldBox('Incoterm', esc(d.incoterm), {}) : ''}
+            ${d.subcategory ? fieldBox('Subcategory', esc(d.subcategory), {}) : ''}
+            ${d.appliedCredit ? fieldBox('Linked credit sale', `${esc(d.appliedCredit.id)} · ${esc(d.appliedCredit.description)} · outstanding ${money(d.appliedCredit.outstanding, country)}`, { wide: true }) : ''}
+          </div>`;
+          originHtml = `<div class="se-quote">
+            <span class="quote-mark">“</span>
+            <div><small>ORIGINAL INPUT · ${esc(c.name)} workspace</small><p>${esc(d.rawInput)}</p></div>
+          </div>`;
+        }
 
         const reasonsHtml = d.needsConfirmation ? `<div class="safety-panel ${blocking ? 'has-blocking' : ''}">
           <div class="safety-head">
@@ -367,7 +1061,8 @@
           </ul>
           <div class="impact-block">
             <small>POTENTIAL FINANCIAL IMPACT · IF CONFIRMED</small>
-            <div class="impact-chips">${impactChipsHtml(d.impact, country)}</div>
+            <div class="impact-chips">${impactChipsHtml(d.impact, country, isImage && d.currencyMismatch ? d.currency : null)}</div>
+            ${isImage && d.currencyMismatch ? `<p class="impact-note">${KM.UI.icon('info', 13)} Shown in detected ${esc(d.currency)} (not converted to ${esc(KM.getCountry(country).currency)}). Resolve the currency mismatch before saving.</p>` : ''}
           </div>
         </div>` : `<div class="clear-panel">
           <span class="clear-ico">${KM.UI.icon('check-circle', 20)}</span>
@@ -379,22 +1074,22 @@
           <ul>${d.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
         </div>` : '';
 
-        return `<div class="se-review">
+        return `<div class="se-review ${isImage ? 'se-review-image' : ''}">
           <div class="se-stage-head">
             <span class="step-tag"><i>2</i> Review</span>
             <button type="button" class="link-btn" id="se-start-over">${KM.UI.icon('refresh', 14)} Start over</button>
           </div>
-          <div class="se-quote">
-            <span class="quote-mark">“</span>
-            <div><small>ORIGINAL INPUT · ${esc(c.name)} workspace</small><p>${esc(d.rawInput)}</p></div>
-          </div>
+          ${originHtml}
+          ${isImage ? ocrNoticeHtml() : ''}
+          ${extractionStatusHtml}
           ${reasonsHtml}
           <div class="pv-section-head">
             <h3>Structured transaction preview</h3>
-            <span class="pv-engine">${KM.UI.icon('sparkles', 13)} Local deterministic parser · ${esc(d.parserVersion || '1.0.0')}</span>
+            <span class="pv-engine">${engineLabel}</span>
           </div>
           ${detailGrid}
           ${assumptionsHtml}
+          ${rawOcrHtml}
           <div class="se-review-foot">
             <div class="se-foot-left">
               ${d.canConfirm ? `<span class="se-save-note">${KM.UI.icon('shield', 15)} Nothing is saved until you confirm.</span>` : `<span class="se-block-note">${KM.UI.icon('lock', 15)} Resolve the blocking check${d.blockingIssues.length === 1 ? '' : 's'} with Edit details before saving.</span>`}
@@ -413,7 +1108,21 @@
         const discard = comp.querySelector('#se-discard');
         const edit = comp.querySelector('#se-edit');
         const confirm = comp.querySelector('#se-confirm');
-        const leave = () => { stage = 'input'; draft = null; inputText = ''; focusInputAfter = true; renderComposer(); };
+        const leave = () => {
+          const wasImage = Boolean(draft && draft.origin === 'image');
+          stage = 'input';
+          draft = null;
+          if (wasImage) {
+            inputMode = 'image';
+            focusInputAfter = false;
+            focusImageSelector = imageFile ? '#se-image-submit' : '#se-browse-btn';
+          } else {
+            inputMode = 'describe';
+            inputText = '';
+            focusInputAfter = true;
+          }
+          renderComposer();
+        };
         if (startOver) startOver.addEventListener('click', leave);
         if (discard) discard.addEventListener('click', leave);
         if (edit) edit.addEventListener('click', () => { stage = 'edit'; renderComposer(); });
@@ -428,15 +1137,25 @@
       /* ------------------------------ Edit stage ----------------------------- */
       function editHtml() {
         const d = draft;
+        const isImage = d.origin === 'image' && Boolean(d.extraction);
         const typeOptions = Object.keys(KM.TRANSACTION_TYPES).map((k) => `<option value="${k}" ${d.type === k ? 'selected' : ''}>${esc(KM.TRANSACTION_TYPES[k].label)}</option>`).join('');
         const pmOptions = Object.keys(KM.PAYMENT_METHODS).filter((k) => !(k === 'credit' && d.type === 'debt_payment')).map((k) => `<option value="${k}" ${d.paymentMethod === k ? 'selected' : ''}>${esc(KM.PAYMENT_METHODS[k].label)}</option>`).join('');
+        const originBlock = isImage
+          ? `<div class="edit-image-row">
+              ${imageUrl ? `<span class="edit-thumb"><img src="${esc(imageUrl)}" alt="Receipt being edited" /></span>` : ''}
+              <div class="edit-origin">Source image: <q>${esc(d.extraction.fileName || d.rawInput)}</q> · OCR confidence ${Math.round(Number(d.extraction.confidence) || 0)}%</div>
+            </div>
+            ${ocrNoticeHtml()}
+            ${d.currencyMismatch ? `<div class="se-mismatch-note">${KM.UI.icon('alert-triangle', 15)}<span><strong>Currency mismatch:</strong> the receipt shows ${esc(d.currency)} but this workspace records in ${esc(c.currency)}. KasMate never converts currencies silently — enter the amount in ${esc(c.currency)} below, or switch the country workspace.</span></div>` : ''}`
+          : `<div class="edit-origin">Original input: <q>${esc(d.rawInput)}</q></div>`;
         return `<form id="se-edit-form" class="se-edit" novalidate>
           <div class="se-stage-head">
             <span class="step-tag"><i>2</i> Edit details</span>
             <span class="stage-hint">Currency locked to ${c.currency} · country ${esc(c.name)}</span>
           </div>
-          <div class="edit-origin">Original input: <q>${esc(d.rawInput)}</q></div>
+          ${originBlock}
           <div class="form-grid form-grid-3">
+            ${isImage ? `<label class="field span-3"><span>Merchant / supplier</span><input type="text" id="ef-merchant" maxlength="80" value="${esc(d.merchant || '')}" placeholder="e.g. Warung Kopi" /></label>` : ''}
             <label class="field span-3"><span>Description <em>*</em></span><input type="text" id="ef-desc" maxlength="220" value="${esc(d.description)}" required /></label>
             <label class="field"><span>Transaction type <em>*</em></span><select id="ef-type">${typeOptions}</select></label>
             <label class="field"><span>Category (derived)</span><input type="text" id="ef-category" value="${esc(d.category)}" readonly tabindex="-1" /></label>
@@ -546,6 +1265,8 @@
             notes: comp.querySelector('#ef-notes').value.trim() || null,
             relatedTransactionId: t === 'debt_payment' ? (comp.querySelector('#ef-related').value || null) : null
           };
+          const merchantEl = comp.querySelector('#ef-merchant');
+          if (merchantEl) fields.merchant = merchantEl.value.trim() || null;
           draft = rebuildAfterEdit(draft, state, country, fields);
           stage = 'review';
           renderComposer();
@@ -556,17 +1277,25 @@
       function saveDraft() {
         try {
           const d = draft;
+          const isImage = d.origin === 'image' && Boolean(d.extraction);
+          const defaultNotes = isImage
+            ? `Created with Smart Entry from a receipt image (Tesseract.js OCR + local rules, OCR confidence ${Math.round(Number(d.extraction.confidence) || 0)}%). Fields were reviewed before confirming.`
+            : 'Created with Smart Entry (local deterministic parser v1.0).';
           const tx = KM.Transactions.add(state, {
             country, date: d.date, description: d.description, type: d.type, category: d.category,
             quantity: d.quantity, unitPrice: d.unitPrice, unit: d.unit, total: d.total, taxable: d.taxable,
             paymentMethod: d.paymentMethod, customer: d.customer, relatedTransactionId: d.relatedTransactionId,
             subcategory: d.subcategory, incoterm: d.incoterm, sourceText: d.rawInput, status: 'confirmed',
             needsConfirmationReason: d.needsConfirmation ? d.confirmationReasons.map((r) => r.title).join('; ') : null,
-            notes: d.notes || 'Created with Smart Entry (local deterministic parser v1.0).'
+            notes: d.notes || defaultNotes
           });
           saved = { tx, draft: d };
-          stage = 'success';
+          cancelOcr();
+          clearImage();
           inputText = '';
+          inputMode = 'describe';
+          processing = false;
+          stage = 'success';
           KM.App.refreshChrome();
           renderComposer();
           refreshQueue();
@@ -613,19 +1342,24 @@
       }
 
       function bindSuccess() {
-        comp.querySelector('#se-another').addEventListener('click', () => { stage = 'input'; draft = null; saved = null; inputText = ''; focusInputAfter = true; renderComposer(); });
+        comp.querySelector('#se-another').addEventListener('click', () => {
+          stage = 'input'; draft = null; saved = null; inputText = ''; inputMode = 'describe';
+          processing = false; clearImage(); focusInputAfter = true; renderComposer();
+        });
         comp.querySelector('#se-view-cashbook').addEventListener('click', () => KM.App.navigate('cashbook'));
         comp.querySelector('#se-view-dashboard').addEventListener('click', () => KM.App.navigate('dashboard'));
       }
 
-      function renderComposer() {
+      function renderComposer(opts) {
+        opts = opts || {};
         if (unmounted) return;
-        if (stage === 'input') { comp.innerHTML = inputHtml(); setProcessing(false); bindInput(); }
+        if (stage === 'input') { comp.innerHTML = inputHtml(); processing = false; bindInput(); }
+        else if (stage === 'ocr') { comp.innerHTML = ocrHtml(); bindOcrStage(); }
         else if (stage === 'review') { comp.innerHTML = reviewHtml(); bindReview(); }
         else if (stage === 'edit') { comp.innerHTML = editHtml(); bindEdit(); }
         else if (stage === 'success') { comp.innerHTML = successHtml(); bindSuccess(); }
         // Each stage replaces the whole composer; return the reader to its top so nothing is missed.
-        try { window.scrollTo(0, 0); } catch (_) { /* ignore */ }
+        if (opts.scroll !== false) { try { window.scrollTo(0, 0); } catch (_) { /* ignore */ } }
       }
 
       /* ------------------------------ Side queue ----------------------------- */
@@ -657,6 +1391,10 @@
       return function cleanup() {
         unmounted = true;
         clearTimeout(parseTimer);
+        cancelOcr();
+        clearImage();
+        root.removeEventListener('dragover', preventFileDrop);
+        root.removeEventListener('drop', preventFileDrop);
       };
     }
   };

@@ -59,13 +59,13 @@
       const parts = s.split(',');
       if (kind === 'qty') value = parseFloat(s.replace(',', '.'));
       else if (parts.length > 2) value = parseFloat(parts.join(''));
-      else if (parts[1].length === 3 && (!mult || parts[0].length > 1)) value = parseFloat(parts.join(''));
+      else if (parts[1].length === 3 && (mult === 1 || parts[0].length > 1)) value = parseFloat(parts.join(''));
       else value = parseFloat(s.replace(',', '.'));
     } else if (hasDot) {
       const parts = s.split('.');
       if (kind === 'qty') value = parseFloat(s);
       else if (parts.length > 2) value = parseFloat(parts.join(''));
-      else if (parts[1].length === 3 && !mult) value = parseFloat(parts.join(''));
+      else if (parts[1].length === 3 && mult === 1) value = parseFloat(parts.join(''));
       else value = parseFloat(s);
     } else {
       value = parseFloat(s);
@@ -675,6 +675,6 @@
       const adapter = adapters[this.activeAdapter] || adapters['local-rules'];
       return adapter.extract(input, ctx || {});
     },
-    helpers: { parseNumber, findAllAmounts, openCreditSales, customerKey }
+    helpers: { parseNumber, findAllAmounts, openCreditSales, customerKey, detectPayment }
   };
 })();
