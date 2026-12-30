@@ -80,23 +80,82 @@
         });
       });
     },
-    /** Selective reveal for below-the-fold content. Never hides content permanently. */
+    /**
+     * Selective reveal for below-the-fold content. Uses one shared
+     * IntersectionObserver, fades + rises with a subtle sibling stagger, never
+     * replays, and reveals immediately when reduced motion is requested.
+     * Without JS the `.view-ready` class is never added, so content stays visible.
+     */
     observeReveals(root) {
-      const els = (root || document).querySelectorAll('.reveal-scroll:not(.is-visible)');
+      const scope = root || document;
+      const els = Array.from(scope.querySelectorAll('.reveal-scroll:not(.is-visible)')).filter((el) => el.dataset.revealBound !== '1');
       if (!els.length) return;
-      if (mq.matches || !('IntersectionObserver' in window)) {
-        els.forEach((el) => el.classList.add('is-visible'));
-        return;
-      }
-      const io = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
+      const revealAll = () => els.forEach((el) => { el.dataset.revealBound = '1'; el.classList.add('is-visible'); });
+      if (mq.matches || !('IntersectionObserver' in window)) { revealAll(); return; }
+      if (!this._revealIO) {
+        this._revealIO = new IntersectionObserver((entries, io) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
             entry.target.classList.add('is-visible');
             io.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
-      els.forEach((el) => io.observe(el));
+          });
+        }, { threshold: 0.06, rootMargin: '0px 0px -5% 0px' });
+      }
+      const io = this._revealIO;
+      els.forEach((el) => {
+        el.dataset.revealBound = '1';
+        const parent = el.parentElement;
+        if (parent) {
+          const group = Array.from(parent.children).filter((c) => c.classList && c.classList.contains('reveal-scroll'));
+          const idx = group.indexOf(el);
+          if (idx >= 0) el.style.setProperty('--reveal-i', String(Math.min(idx, 5)));
+        }
+        io.observe(el);
+      });
+    },
+    /**
+     * Cursor spotlight for selected cards. Uses one delegated pointer listener
+     * and rAF throttling, injects a CSS-variable driven layer inside the card,
+     * and stays completely static on touch devices or with reduced motion.
+     */
+    initSpotlight() {
+      if (this._spotlightBound) return;
+      this._spotlightBound = true;
+      const fine = window.matchMedia ? window.matchMedia('(hover: hover) and (pointer: fine)') : { matches: false };
+      if (!fine.matches || !window.PointerEvent) return;
+      const ensureLayer = (card) => {
+        for (let i = 0; i < card.children.length; i++) {
+          if (card.children[i].classList && card.children[i].classList.contains('spot-layer')) return card.children[i];
+        }
+        const layer = document.createElement('span');
+        layer.className = 'spot-layer';
+        layer.setAttribute('aria-hidden', 'true');
+        card.insertBefore(layer, card.firstChild);
+        return layer;
+      };
+      const apply = this.rafThrottle((card, x, y) => {
+        if (!card || !card.isConnected || mq.matches) return;
+        const layer = ensureLayer(card);
+        const r = card.getBoundingClientRect();
+        layer.style.setProperty('--sx', (x - r.left).toFixed(1) + 'px');
+        layer.style.setProperty('--sy', (y - r.top).toFixed(1) + 'px');
+        card.style.setProperty('--spot-o', '1');
+      });
+      document.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' || mq.matches) return;
+        const card = e.target instanceof Element ? e.target.closest('[data-spotlight]') : null;
+        if (!card) return;
+        apply(card, e.clientX, e.clientY);
+      }, { passive: true });
+      const clear = (e) => {
+        if (e.pointerType === 'touch') return;
+        const card = e.target instanceof Element ? e.target.closest('[data-spotlight]') : null;
+        if (!card) return;
+        if (e.type === 'pointerout' && e.relatedTarget instanceof Node && card.contains(e.relatedTarget)) return;
+        card.style.setProperty('--spot-o', '0');
+      };
+      document.addEventListener('pointerout', clear, { passive: true });
+      document.addEventListener('pointercancel', clear, { passive: true });
     },
     rafThrottle(fn) {
       let queued = false; let lastArgs;
@@ -118,4 +177,5 @@
   }
   document.documentElement.classList.toggle('reduce-motion', mq.matches);
   KM.Motion = Motion;
+  Motion.initSpotlight();
 })();

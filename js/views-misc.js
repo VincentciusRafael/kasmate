@@ -1,4 +1,4 @@
-/* KasMate — Accountant Portal (simulated, view-only) and Settings */
+/* KasMate — Accountant Portal (view-only preview) and Settings */
 (function () {
   'use strict';
   const KM = (window.KasMate = window.KasMate || {});
@@ -36,11 +36,11 @@
         <td data-label="Expenses (12m)" class="ta-right"><span class="num">${money(sum.expenses, c.code)}</span></td>
         <td data-label="Net profit (12m)" class="ta-right"><span class="num ${sum.netProfit < 0 ? 'tone-text-rose' : ''}">${money(sum.netProfit, c.code)}</span></td>
         <td data-label="Available cash" class="ta-right"><span class="num"><strong>${money(sum.availableCash, c.code)}</strong></span></td>
-        <td data-label="Tax pocket (12m)">${c.code === 'US' ? `<span class="badge badge-slate">${esc(taxCell)}</span>` : `<span class="num">${esc(taxCell)}</span> <span class="badge badge-amber-soft">DEMO</span>`}</td>
+        <td data-label="Tax pocket (12m)">${c.code === 'US' ? `<span class="badge badge-slate">${esc(taxCell)}</span>` : `<span class="num">${esc(taxCell)}</span> <span class="badge badge-amber-soft">Illustrative</span>`}</td>
         <td data-label="Pending (excluded)"><span class="num">${sum.pendingCount}</span></td>
       </tr>`;
     }).join('');
-    return `<article class="card acc-overview enter-up">
+    return `<article class="card acc-overview reveal-scroll">
       <div class="card-head">
         <div><h2 class="card-title">View-only overview</h2><p class="card-sub">A read-only snapshot of all three workspaces · confirmed records only · last 12 months unless noted</p></div>
         <span class="badge badge-emerald"><span class="badge-dot"></span>Visible to accountant</span>
@@ -49,7 +49,7 @@
         <thead><tr><th>Market</th><th class="ta-right">Revenue (12m)</th><th class="ta-right">Expenses (12m)</th><th class="ta-right">Net profit (12m)</th><th class="ta-right">Available cash</th><th>Tax pocket (12m)</th><th>Pending excluded</th></tr></thead>
         <tbody>${rows}</tbody>
       </table></div>
-      <p class="acc-overview-foot">${icon('lock', 14)} Read-only and simulated. Pending transactions awaiting safety confirmation are excluded from every figure. Owner deposits, withdrawals, debt collections, credit sales and refunds follow the same classification rules shown on the dashboard.</p>
+      <p class="acc-overview-foot">${icon('lock', 14)} Read-only preview. Pending transactions waiting for confirmation are excluded from every figure. Owner deposits, withdrawals, debt collections, credit sales and refunds are handled the same way as on the dashboard.</p>
     </article>`;
   }
 
@@ -61,16 +61,16 @@
       const initials = KM.Format.initials(a.name);
       return `<div class="view-stack acc-view">
         ${KM.UI.pageHead({
-          eyebrow: 'Accountant Portal · Simulated demo',
+          eyebrow: 'Accountant Portal · View-only preview',
           title: 'Share clarity, not control.',
-          subtitle: 'A view-only demonstration of how a trusted accountant could review your books. Access is a local demo switch — there are no real invitations, logins, emails or external sharing.',
+          subtitle: 'A view-only preview of how a trusted accountant could review your books. Access is a local preview switch — there are no real invitations, logins, emails or external sharing.',
           actions: `<span class="status-pill tone-${active ? 'safe' : 'critical'}"><span class="status-dot"></span>${active ? 'Access active' : 'Access revoked'}</span>`
         })}
         <div class="demo-banner enter-up" role="note">
           <span class="demo-banner-ico">${icon('users', 20)}</span>
-          <div><strong>Simulated portal — no real accountant can sign in.</strong>
-          <p>“${esc(a.name)}” is an illustrative demo profile. Revoking or restoring access only flips a status saved in this browser's local storage. No data ever leaves this device.</p></div>
-          <span class="demo-tag"><span>DEMO</span>No real access</span>
+          <div><strong>Preview only — no real accountant can sign in.</strong>
+          <p>“${esc(a.name)}” is an illustrative placeholder profile. Revoking or restoring access only changes a status saved in this browser’s local storage. No data ever leaves this device.</p></div>
+          <span class="demo-tag"><span>PREVIEW</span>No real access</span>
         </div>
 
         <section class="acc-grid">
@@ -80,7 +80,7 @@
               <div class="acc-identity">
                 <h2>${esc(a.name)}</h2>
                 <p>${esc(a.firm)}</p>
-                <span class="acc-credential">${icon('file-check', 13)} ${esc(a.credential || 'Illustrative profile · DEMO')}</span>
+                <span class="acc-credential">${icon('file-check', 13)} ${esc(a.credential || 'Illustrative profile')}</span>
               </div>
               <span class="status-pill tone-${active ? 'safe' : 'critical'}"><span class="status-dot"></span>${active ? 'Active' : 'Revoked'}</span>
             </div>
@@ -93,36 +93,36 @@
             <div class="acc-actions">
               <div>
                 <strong>${active ? 'Access is currently active' : 'Access is currently revoked'}</strong>
-                <p>${active ? 'The accountant can review confirmed records across Indonesia, India and US Export in view-only mode. Revoke at any time.' : 'The view-only overview is hidden. Restore demo access to preview the shared view again.'}</p>
+                <p>${active ? 'The accountant can review confirmed records across Indonesia, India and US Export in view-only mode. Revoke at any time.' : 'The view-only overview is hidden. Restore preview access to see the shared view again.'}</p>
               </div>
               ${active
                 ? `<button type="button" class="btn btn-danger" id="acc-revoke">${icon('lock', 16)} Revoke access</button>`
-                : `<button type="button" class="btn btn-primary" id="acc-restore">${icon('refresh', 16)} Restore demo access</button>`}
+                : `<button type="button" class="btn btn-primary" id="acc-restore">${icon('refresh', 16)} Restore preview access</button>`}
             </div>
           </article>
 
-          <article class="card acc-perm enter-up">
-            <div class="card-head"><div><h2 class="card-title">What this access allows</h2><p class="card-sub">Scope is locked to view-only in this prototype</p></div><span class="badge badge-navy-soft">${icon('eye', 13)} View-only</span></div>
+          <article class="card acc-perm reveal-scroll">
+            <div class="card-head"><div><h2 class="card-title">What this access allows</h2><p class="card-sub">Scope is locked to view-only</p></div><span class="badge badge-navy-soft">${icon('eye', 13)} View-only</span></div>
             <ul class="perm-list">
               ${PERMISSIONS.map(([allowed, label]) => `<li class="${allowed ? 'is-allowed' : 'is-blocked'}"><span class="perm-ico">${icon(allowed ? 'check' : 'x', 14)}</span><span>${esc(label)}</span><em>${allowed ? 'Allowed' : 'Blocked'}</em></li>`).join('')}
             </ul>
-            <p class="perm-foot">${icon('info', 14)} Permissions describe intended product behaviour for the demo. They are not enforced by a real server because no server exists.</p>
+            <p class="perm-foot">${icon('info', 14)} Permissions describe intended behaviour for a view-only accountant role. They are labels on this device only, not enforced by a server.</p>
           </article>
         </section>
 
         ${active ? accOverviewHtml(state) : `<div class="card acc-locked enter-up" role="status">
           <span class="acc-locked-ico">${icon('lock', 28)}</span>
           <h2>Access revoked — overview hidden</h2>
-          <p>${esc(a.name)} can no longer view summaries, cashbook records, invoices or Audit Cards. In this demo nothing was ever transmitted, so revoking simply hides the shared view.</p>
-          <button type="button" class="btn btn-primary" data-acc-restore>${icon('refresh', 16)} Restore demo access</button>
+          <p>${esc(a.name)} can no longer view summaries, cashbook records, invoices or Audit Cards. Nothing is ever transmitted from this device, so revoking simply hides the shared view.</p>
+          <button type="button" class="btn btn-primary" data-acc-restore>${icon('refresh', 16)} Restore preview access</button>
         </div>`}
 
-        <section class="card acc-disclosure enter-up">
-          <div class="card-head"><div><h2 class="card-title">Demo disclosure</h2><p class="card-sub">What is simulated — and what is not present</p></div><span class="demo-tag"><span>DEMO</span>Simulation</span></div>
+        <section class="card acc-disclosure reveal-scroll">
+          <div class="card-head"><div><h2 class="card-title">Preview disclosure</h2><p class="card-sub">What is illustrative — and what is not included</p></div><span class="demo-tag"><span>LOCAL PREVIEW</span>No live sharing</span></div>
           <div class="disc-grid">
             <div><span class="disc-ico tone-slate">${icon('users', 17)}</span><div><strong>No real accountant</strong><p>The name, firm, credential and email are illustrative placeholders. No invitation has been sent and no external person has access.</p></div></div>
             <div><span class="disc-ico tone-slate">${icon('lock', 17)}</span><div><strong>No real authentication</strong><p>There is no login, session, password or permission server. The active / revoked status is a switch stored in your browser.</p></div></div>
-            <div><span class="disc-ico tone-slate">${icon('shield', 17)}</span><div><strong>No data sharing or export</strong><p>Data stays in LocalStorage on this device. KasMate never sends, syncs, exports or prints your ledger from this portal.</p></div></div>
+            <div><span class="disc-ico tone-slate">${icon('shield', 17)}</span><div><strong>No data sharing or export</strong><p>Data stays in this browser on this device. KasMate never sends, syncs or shares your records from this portal.</p></div></div>
             <div><span class="disc-ico tone-slate">${icon('eye', 17)}</span><div><strong>Read-only by design</strong><p>If a live portal were built, this role would only read confirmed summaries and records. Editing and payment actions would remain with the business owner.</p></div></div>
           </div>
         </section>
@@ -135,7 +135,7 @@
         const a = state.accountantAccess.accountant;
         const ok = await KM.UI.confirm({
           title: 'Revoke accountant access?', tone: 'danger', icon: 'lock', confirmLabel: 'Revoke access', cancelLabel: 'Keep access',
-          message: `<p><strong>${esc(a.name)}</strong> (${esc(a.firm)}) will lose view-only access to all three workspaces in this simulation.</p><p>The read-only overview will be hidden immediately. Your records are untouched, and you can restore demo access at any time.</p>`
+          message: `<p><strong>${esc(a.name)}</strong> (${esc(a.firm)}) will lose view-only access to all three workspaces in this preview.</p><p>The read-only overview will be hidden immediately. Your records are untouched, and you can restore preview access at any time.</p>`
         });
         if (!ok) return;
         state.accountantAccess.status = 'revoked';
@@ -151,7 +151,7 @@
         KM.Storage.save(state);
         KM.App.refreshChrome();
         KM.App.refreshView({ animate: false });
-        KM.UI.toast('Demo access restored. This is a local simulation switch only.', { type: 'info', title: 'Access restored' });
+        KM.UI.toast('Preview access restored. This only changes a status saved on this device.', { type: 'info', title: 'Access restored' });
       };
       root.querySelectorAll('#acc-restore, [data-acc-restore]').forEach((b) => b.addEventListener('click', restore));
       KM.Motion.enterView(root);
@@ -172,7 +172,7 @@
         ${KM.UI.pageHead({
           eyebrow: 'Settings · Local workspace',
           title: 'Tune KasMate to your business.',
-          subtitle: 'Everything is stored in this browser’s local storage and applied immediately to calculations. Nothing is sent to a server. Some values are illustrative DEMO parameters — look for the DEMO tags.',
+          subtitle: 'Everything is stored in this browser and applied immediately to calculations. Nothing is sent to a server. Some values are illustrative and unverified — look for the Illustrative and Unverified labels.',
           actions: `<span class="engine-pill">${icon('save', 16)}<span>Local-only settings</span></span>`
         })}
 
@@ -189,7 +189,7 @@
           </form>
 
           <form class="card set-card enter-up" id="health-form" novalidate>
-            <div class="card-head"><div><h2 class="card-title">Cash health thresholds</h2><p class="card-sub">Deterministic rules behind the Safe / Caution / Critical state.</p></div><span class="set-ico tone-emerald">${icon('shield', 18)}</span></div>
+            <div class="card-head"><div><h2 class="card-title">Cash health thresholds</h2><p class="card-sub">Fixed rules behind the Safe / Caution / Critical state.</p></div><span class="set-ico tone-emerald">${icon('shield', 18)}</span></div>
             <div class="form-grid form-grid-3">
               <label class="field"><span>Safe runway (months)</span><input type="number" id="set-safe-runway" min="0.1" step="0.1" value="${esc(ch.safeRunwayMonths)}" /></label>
               <label class="field"><span>Caution floor (months)</span><input type="number" id="set-caution-runway" min="0" step="0.1" value="${esc(ch.cautionRunwayMonths)}" /></label>
@@ -205,12 +205,12 @@
             <div class="set-foot"><span class="set-note">Changes apply to the dashboard, insights and summaries instantly.</span><button type="submit" class="btn btn-primary btn-sm">${icon('check', 15)} Save thresholds</button></div>
           </form>
 
-          <form class="card set-card span-2 enter-up" id="tax-form" novalidate>
-            <div class="card-head"><div><h2 class="card-title">Tax demo configuration</h2><p class="card-sub">Illustrative parameters for the two turnover estimators. US Export uses landed cost and models no income tax.</p></div><span class="demo-tag"><span>DEMO</span>Unverified values</span></div>
-            <div class="form-banner warning">${icon('alert-triangle', 17)}<div><strong>Not verified tax parameters</strong><p>These rates and allowances are simplified demo values, not official figures. Confirm any real-world rate, threshold or eligibility with a qualified tax professional before relying on them.</p></div></div>
+          <form class="card set-card span-2 reveal-scroll" id="tax-form" novalidate>
+            <div class="card-head"><div><h2 class="card-title">Illustrative tax settings</h2><p class="card-sub">Illustrative parameters for the two turnover estimators. US Export uses landed cost and models no income tax.</p></div><span class="demo-tag"><span>UNVERIFIED</span>Values</span></div>
+            <div class="form-banner warning">${icon('alert-triangle', 17)}<div><strong>Not verified tax parameters</strong><p>These rates and allowances are illustrative planning values, not official figures. Confirm any real-world rate, threshold or eligibility with a qualified tax professional before relying on them.</p></div></div>
             <div class="tax-config-grid">
               <div class="tax-config-panel">
-                <div class="tax-config-head">${KM.UI.flag('ID')}<div><strong>Indonesia</strong><small>MSME turnover demo rule · DEMO-1.0</small></div></div>
+                <div class="tax-config-head">${KM.UI.flag('ID')}<div><strong>Indonesia</strong><small>MSME turnover · Illustrative 1.0</small></div></div>
                 <div class="form-grid form-grid-2">
                   <label class="field"><span>Rate (% above allowance)</span><input type="number" id="set-id-rate" min="0" max="100" step="0.01" value="${+(rules.ID.rate * 100).toFixed(4)}" /></label>
                   <label class="field"><span>Allowance (IDR)</span><input type="number" id="set-id-allow" min="0" step="1" value="${esc(rules.ID.allowance)}" /></label>
@@ -218,7 +218,7 @@
                 <p class="tax-config-preview" id="set-id-preview"></p>
               </div>
               <div class="tax-config-panel">
-                <div class="tax-config-head">${KM.UI.flag('IN')}<div><strong>India</strong><small>GST-oriented turnover demo rule · DEMO-1.0</small></div></div>
+                <div class="tax-config-head">${KM.UI.flag('IN')}<div><strong>India</strong><small>GST-style turnover · Illustrative 1.0</small></div></div>
                 <div class="form-grid form-grid-2">
                   <label class="field"><span>Rate (% above threshold)</span><input type="number" id="set-in-rate" min="0" max="100" step="0.01" value="${+(rules.IN.rate * 100).toFixed(4)}" /></label>
                   <label class="field"><span>Threshold (INR)</span><input type="number" id="set-in-allow" min="0" step="1" value="${esc(rules.IN.allowance)}" /></label>
@@ -227,10 +227,10 @@
               </div>
             </div>
             <p class="form-error" id="tax-err" hidden></p>
-            <div class="set-foot"><span class="set-note">Formula: max(0, net taxable revenue − allowance) × rate.</span><button type="submit" class="btn btn-primary btn-sm">${icon('check', 15)} Save demo rules</button></div>
+            <div class="set-foot"><span class="set-note">Formula: max(0, net taxable revenue − allowance) × rate.</span><button type="submit" class="btn btn-primary btn-sm">${icon('check', 15)} Save illustrative rules</button></div>
           </form>
 
-          <form class="card set-card enter-up" id="us-form-settings" novalidate>
+          <form class="card set-card reveal-scroll" id="us-form-settings" novalidate>
             <div class="card-head"><div><h2 class="card-title">US export defaults</h2><p class="card-sub">Starting values for the landed-cost estimator. FX is illustrative, not live.</p></div><span class="set-ico tone-blue">${icon('truck', 18)}</span></div>
             <div class="form-grid form-grid-2">
               <label class="field"><span>FX rate (IDR per USD)</span><input type="number" id="set-us-fx" min="1" step="1" value="${esc(us.fxRate)}" /></label>
@@ -243,22 +243,22 @@
             <div class="set-foot"><span class="set-note">Also updates the cost fields of a saved estimator draft.</span><button type="submit" class="btn btn-primary btn-sm">${icon('check', 15)} Save export defaults</button></div>
           </form>
 
-          <section class="card set-card set-data enter-up">
-            <div class="card-head"><div><h2 class="card-title">Data &amp; demo controls</h2><p class="card-sub">Your prototype data lives only in this browser.</p></div><span class="set-ico tone-slate">${icon('layers', 18)}</span></div>
+          <section class="card set-card set-data reveal-scroll">
+            <div class="card-head"><div><h2 class="card-title">Data &amp; reset controls</h2><p class="card-sub">Your data lives only in this browser.</p></div><span class="set-ico tone-slate">${icon('layers', 18)}</span></div>
             <div class="data-facts">
               <div><small>STORAGE KEY</small><code>kasmate.v1.state</code></div>
               <div><small>RECORDS</small><span>${state.transactions.length} transactions · ${state.invoices.length} invoices</span></div>
-              <div><small>SEED / SCHEMA</small><span>${esc(state.meta.seed)} · schema v${esc(state.schemaVersion)}</span></div>
+              <div><small>DATASET</small><span>Sample data · schema v${esc(state.schemaVersion)}</span></div>
             </div>
             <div class="data-actions">
               <div><strong>Return to welcome screen</strong><p>Hides the workspace without deleting anything. Re-enter to continue where you left off.</p></div>
               <button type="button" class="btn btn-secondary btn-sm" id="set-signout">${icon('logout', 15)} Sign out</button>
             </div>
             <div class="data-actions is-danger">
-              <div><strong>Reset demo data</strong><p>Restores the original seed dataset, default settings and Indonesia workspace. Deletes every change you made in this browser.</p></div>
-              <button type="button" class="btn btn-danger btn-sm" id="set-reset">${icon('refresh', 15)} Reset demo data</button>
+              <div><strong>Reset to sample data</strong><p>Restores the original sample dataset, default settings and Indonesia workspace. Deletes every change you made in this browser.</p></div>
+              <button type="button" class="btn btn-danger btn-sm" id="set-reset">${icon('refresh', 15)} Reset to sample data</button>
             </div>
-            <p class="set-foot-note">${icon('info', 14)} Simulated features are labelled throughout. KasMate is an interactive prototype — not a bank, accounting system of record, or tax filing tool.</p>
+            <p class="set-foot-note">${icon('info', 14)} Illustrative and unverified values are labelled throughout. KasMate is a local-first bookkeeping aid — not a bank, accounting system of record, or tax filing tool.</p>
           </section>
         </section>
       </div>`;
@@ -270,7 +270,7 @@
       const hideErr = (...ids) => ids.forEach((id) => { const el = $(id); if (el) el.hidden = true; });
       const showNum = (v, country) => KM.Format.money(v, country);
 
-      /* Live previews for demo tax rules */
+      /* Live previews for illustrative tax rules */
       const updatePreviews = () => {
         const idRate = Number($('set-id-rate').value), idAllow = Number($('set-id-allow').value);
         const inRate = Number($('set-in-rate').value), inAllow = Number($('set-in-allow').value);
@@ -314,7 +314,7 @@
         toastSaved('Cash health thresholds updated.');
       });
 
-      /* Tax demo rules */
+      /* Illustrative tax rules */
       $('tax-form').addEventListener('submit', (e) => {
         e.preventDefault(); hideErr('tax-err');
         const idRate = Number($('set-id-rate').value), idAllow = Number($('set-id-allow').value);
@@ -328,7 +328,7 @@
           IN: { rate: Math.round(inRate * 100) / 10000, allowance: Math.round(inAllow) }
         };
         KM.Storage.save(state);
-        toastSaved('DEMO tax rules saved. Estimates across the workspace were recalculated.');
+        toastSaved('Illustrative tax rules saved. Estimates across the workspace were recalculated.');
       });
 
       /* US export defaults */
@@ -352,8 +352,8 @@
       $('set-signout').addEventListener('click', () => { KM.App.signOut(); });
       $('set-reset').addEventListener('click', async () => {
         const ok = await KM.UI.confirm({
-          title: 'Reset all demo data?', tone: 'danger', icon: 'refresh', confirmLabel: 'Reset demo data', cancelLabel: 'Keep my data',
-          message: `<p>This restores the original seed dataset for all three countries: transactions, invoices, settings, tax demo rules, cash-health thresholds and accountant access.</p><p class="confirm-warn">${icon('alert-triangle', 15)} Every transaction, invoice, setting change and pending item you created in this browser will be permanently removed.</p>`
+          title: 'Reset all sample data?', tone: 'danger', icon: 'refresh', confirmLabel: 'Reset to sample data', cancelLabel: 'Keep my data',
+          message: `<p>This restores the original sample dataset for all three countries: transactions, invoices, settings, illustrative tax rules, cash-health thresholds and accountant access.</p><p class="confirm-warn">${icon('alert-triangle', 15)} Every transaction, invoice, setting change and pending item you created in this browser will be permanently removed.</p>`
         });
         if (!ok) return;
         KM.App.resetDemo();

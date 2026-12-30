@@ -1,5 +1,5 @@
 /* KasMate — country configuration & deterministic rule sets
- * IMPORTANT: All tax parameters below are ILLUSTRATIVE DEMO values.
+ * IMPORTANT: All tax parameters below are ILLUSTRATIVE planning values.
  * They are unverified, not sourced from any regulator, and not tax advice.
  * Replace them only with parameters reviewed by a qualified professional.
  */
@@ -38,7 +38,7 @@
       decimals: 0,
       flag: 'IN',
       focus: 'GST & small-business thresholds',
-      focusShort: 'GST-oriented demo',
+      focusShort: 'GST-style turnover',
       taxLabel: 'Illustrative GST-oriented turnover rule',
       description: 'GST-oriented calculation configuration with a configurable small-business threshold.',
       accent: '#F59E0B',
@@ -48,7 +48,7 @@
       code: 'US',
       name: 'US Export',
       shortName: 'US Export',
-      workspaceLabel: 'US export ledger',
+      workspaceLabel: 'US export workspace',
       currency: 'USD',
       locale: 'en-US',
       symbol: '$',
@@ -58,24 +58,24 @@
       focus: 'Export readiness',
       focusShort: 'Export readiness',
       taxLabel: 'Export landed cost (no income tax modelled)',
-      description: 'Export ledger, currency conversion, landed-cost estimate and an FDA readiness checklist.',
+      description: 'Export cashbook, currency conversion, landed-cost estimate and an FDA readiness checklist.',
       accent: '#3B82F6',
       defaultPayment: 'bank_transfer'
     }
   };
 
-  /* Tax rules: DEMO rules are deliberately marked verified:false.
-   * `rate` and `allowance` are illustrative demo parameters, editable in Settings.
+  /* Tax rules: illustrative rules are deliberately marked verified:false.
+   * `rate` and `allowance` are illustrative planning parameters, editable in Settings.
    * No official rates, thresholds or legal references are claimed. */
   KM.BASE_TAX_RULES = {
     ID: {
       country: 'ID',
-      name: 'MSME Turnover Demo Rule',
+      name: 'MSME Turnover (Illustrative Rule)',
       shortName: 'MSME turnover',
-      version: 'DEMO-1.0',
+      version: 'Illustrative 1.0',
       verified: false,
       currency: 'IDR',
-      effectiveDate: 'Simulation date: today',
+      effectiveDate: 'Planning date: today',
       rate: 0.005,                 // illustrative 0.5%
       allowance: 500000000,        // illustrative Rp 500M allowance
       thresholdLabel: 'Illustrative turnover allowance',
@@ -85,20 +85,20 @@
       formulaHuman: 'max(0, Taxable revenue − Rp 500,000,000) × 0.5%',
       rounding: 'nearest whole rupiah',
       notes: [
-        'Illustrative DEMO rule. Rate and allowance are demo parameters — not verified official figures.',
+        'Illustrative rule only. Rate and allowance are planning parameters — not verified official figures.',
         'Only confirmed Sales marked taxable enter the base. Owner deposits, owner withdrawals, customer debt repayments and non-taxable sales are excluded.',
         'Taxable refunds reduce the taxable revenue base before the allowance is applied.'
       ],
-      disclaimer: 'This is a simulation for demonstration only. It is not official tax advice, a tax return, or a statement of current law. Confirm all rates, thresholds and eligibility with a qualified tax professional.'
+      disclaimer: 'This is an illustrative estimate only. It is not official tax advice, a tax return, or a statement of current law. Confirm all rates, thresholds and eligibility with a qualified tax professional.'
     },
     IN: {
       country: 'IN',
-      name: 'GST-Oriented Turnover Demo Rule',
+      name: 'GST-Style Turnover (Illustrative Rule)',
       shortName: 'GST-style turnover',
-      version: 'DEMO-1.0',
+      version: 'Illustrative 1.0',
       verified: false,
       currency: 'INR',
-      effectiveDate: 'Simulation date: today',
+      effectiveDate: 'Planning date: today',
       rate: 0.01,                  // illustrative 1%
       allowance: 1500000,          // illustrative ₹15L threshold
       thresholdLabel: 'Illustrative small-business threshold',
@@ -108,20 +108,20 @@
       formulaHuman: 'max(0, Taxable turnover − ₹1,500,000) × 1%',
       rounding: 'nearest whole rupee',
       notes: [
-        'Illustrative DEMO rule only. It is a simplified turnover simulation, not a GST return or composition-scheme determination.',
+        'Illustrative rule only. It is a simplified turnover estimate, not a GST return or composition-scheme determination.',
         'Real GST depends on supply type, place of supply, registration, input tax credit and applicable returns. None of those are modelled here.',
-        'Threshold and rate are editable demo parameters — not verified official figures.'
+        'Threshold and rate are editable planning parameters — not verified official figures.'
       ],
-      disclaimer: 'This is a simplified demonstration. It does not represent official GST law, rates, thresholds or eligibility. Consult a qualified tax professional before relying on any figure.'
+      disclaimer: 'This is a simplified illustrative estimate. It does not represent official GST law, rates, thresholds or eligibility. Consult a qualified tax professional before relying on any figure.'
     },
     US: {
       country: 'US',
-      name: 'US Export Readiness Mode',
+      name: 'US Export Readiness Planner',
       shortName: 'Landed cost',
-      version: 'DEMO-1.0',
+      version: 'Illustrative 1.0',
       verified: false,
       currency: 'USD',
-      effectiveDate: 'Simulation date: today',
+      effectiveDate: 'Planning date: today',
       rate: null,
       allowance: null,
       thresholdLabel: 'Not applicable',
@@ -187,7 +187,7 @@
   KM.US_FDA_CHECKLIST = [
     { id: 'facility', label: 'Facility registration (FFR) reviewed for the manufacturing site', hint: 'Food facility registration is generally an FDA requirement for facilities manufacturing/processing food for US consumption. Confirm applicability.' },
     { id: 'agent', label: 'US agent identified for a foreign facility', hint: 'A foreign facility may need a US agent. Verify with a qualified US regulatory consultant.' },
-    { id: 'prior_notice', label: 'Prior notice process planned for each shipment', hint: 'FDA prior notice is generally required for imported food shipments. This demo does not file anything.' },
+    { id: 'prior_notice', label: 'Prior notice process planned for each shipment', hint: 'FDA prior notice is generally required for imported food shipments. KasMate does not file anything.' },
     { id: 'labels', label: 'English labels drafted with Nutrition Facts and allergens', hint: 'US food labeling rules are detailed. Have labels reviewed by a labelling specialist.' },
     { id: 'preventive', label: 'Preventive controls / food safety plan in place', hint: 'FSMA preventive controls may apply depending on the product and facility. Confirm with a food safety expert.' },
     { id: 'hts', label: 'HS/HTS code and duty rate verified separately', hint: 'KasMate does not look up HTS codes or official duty rates. Confirm with a licensed customs broker.' }

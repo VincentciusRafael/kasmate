@@ -18,9 +18,46 @@
   const EXT_RE = /\.(jpe?g|png|webp)$/i;
   const SUPPORTED_CURRENCIES = ['IDR', 'INR', 'USD'];
   const TESSERACT_VERSION = '5.1.1';
+  const TESSERACT_CORE_VERSION = '5.1.1';
   const TESSERACT_URLS = [
     'https://cdn.jsdelivr.net/npm/tesseract.js@' + TESSERACT_VERSION + '/dist/tesseract.min.js',
     'https://unpkg.com/tesseract.js@' + TESSERACT_VERSION + '/dist/tesseract.min.js'
+  ];
+  const SCRIPT_LOAD_TIMEOUT_MS = 15000;
+  const OCR_PROBE_TIMEOUT_MS = 8000;
+  const OCR_IDLE_TIMEOUT_MS = 40000;
+  const OCR_TOTAL_TIMEOUT_MS = 180000;
+  const OCR_FAILED_MESSAGE = 'We could not read text from this image. Check your connection and try again, or enter the transaction manually.';
+  const OCR_UNAVAILABLE_MESSAGE = 'The receipt reader could not be loaded. Check your internet connection and try again — or enter the transaction manually.';
+  const OCR_TIMEOUT_MESSAGE = 'Reading this receipt took too long. Check your connection and try again, or enter the transaction manually.';
+  /* Tesseract.js resolves its worker, core and language files from jsDelivr
+   * unless explicit paths are given. We pass every path ourselves and walk a
+   * short list of mirrors so a single blocked CDN never breaks receipt reading. */
+  const OCR_MIRRORS = [
+    {
+      id: 'jsdelivr',
+      workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@' + TESSERACT_VERSION + '/dist/worker.min.js',
+      corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@' + TESSERACT_CORE_VERSION,
+      langPath: 'https://tessdata.projectnaptha.com/4.0.0'
+    },
+    {
+      id: 'unpkg',
+      workerPath: 'https://unpkg.com/tesseract.js@' + TESSERACT_VERSION + '/dist/worker.min.js',
+      corePath: 'https://unpkg.com/tesseract.js-core@' + TESSERACT_CORE_VERSION,
+      langPath: 'https://tessdata.projectnaptha.com/4.0.0'
+    },
+    {
+      id: 'jsdelivr-data',
+      workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@' + TESSERACT_VERSION + '/dist/worker.min.js',
+      corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@' + TESSERACT_CORE_VERSION,
+      langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0'
+    },
+    {
+      id: 'unpkg-data',
+      workerPath: 'https://unpkg.com/tesseract.js@' + TESSERACT_VERSION + '/dist/worker.min.js',
+      corePath: 'https://unpkg.com/tesseract.js-core@' + TESSERACT_CORE_VERSION,
+      langPath: 'https://unpkg.com/@tesseract.js-data/eng/4.0.0'
+    }
   ];
   const PAY_WORD = { cash: 'cash', qris: 'qris', upi: 'upi', bank_transfer: 'bank transfer', card: 'card', credit: 'credit', other: '' };
 
@@ -67,31 +104,53 @@
   /* --------------------------- Tesseract.js loading ------------------------- */
   let tesseractPromise = null;
 
+  function ocrError(message, code) {
+    const e = new Error(message);
+    e.userMessage = message;
+    e.code = code || 'OCR_FAILED';
+    return e;
+  }
+
+  function hasTesseractApi() {
+    return Boolean(window.Tesseract && (typeof window.Tesseract.createWorker === 'function' || typeof window.Tesseract.recognize === 'function'));
+  }
+
   function loadScript(url) {
     return new Promise((resolve, reject) => {
-      const existing = document.querySelector(`script[data-kas-ocr="${url}"]`);
+      let existing = null;
+      try { existing = document.querySelector(`script[data-kas-ocr="${url}"]`); } catch (_) { existing = null; }
       if (existing && existing.dataset.loaded === '1') { resolve(); return; }
+      if (existing) { try { existing.remove(); } catch (_) { /* ignore */ } }
       const s = document.createElement('script');
+      let settled = false;
+      const finish = (ok, err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        s.onload = null;
+        s.onerror = null;
+        if (ok) { s.dataset.loaded = '1'; resolve(); }
+        else { try { s.remove(); } catch (_) { /* ignore */ } reject(err); }
+      };
+      const timer = setTimeout(() => finish(false, new Error('Timed out loading ' + url)), SCRIPT_LOAD_TIMEOUT_MS);
       s.src = url;
       s.async = true;
       s.dataset.kasOcr = url;
-      s.onload = () => { s.dataset.loaded = '1'; resolve(); };
-      s.onerror = () => { try { s.remove(); } catch (_) { /* ignore */ } reject(new Error('Failed to load ' + url)); };
+      s.onload = () => finish(true);
+      s.onerror = () => finish(false, new Error('Failed to load ' + url));
       document.head.appendChild(s);
     });
   }
 
   function ensureTesseract() {
-    if (window.Tesseract && (typeof window.Tesseract.createWorker === 'function' || typeof window.Tesseract.recognize === 'function')) {
-      return Promise.resolve(window.Tesseract);
-    }
+    if (hasTesseractApi()) return Promise.resolve(window.Tesseract);
     if (tesseractPromise) return tesseractPromise;
     tesseractPromise = (async () => {
       let lastErr = null;
       for (const url of TESSERACT_URLS) {
         try {
           await loadScript(url);
-          if (window.Tesseract && (typeof window.Tesseract.createWorker === 'function' || typeof window.Tesseract.recognize === 'function')) return window.Tesseract;
+          if (hasTesseractApi()) return window.Tesseract;
         } catch (err) { lastErr = err; }
       }
       tesseractPromise = null;
@@ -103,11 +162,72 @@
     return tesseractPromise;
   }
 
-  function ocrError(message, code) {
-    const e = new Error(message);
-    e.userMessage = message;
-    e.code = code || 'OCR_FAILED';
-    return e;
+  function isOcrCancelled(handlers) {
+    try { return Boolean(handlers && typeof handlers.isCancelled === 'function' && handlers.isCancelled()); }
+    catch (_) { return false; }
+  }
+
+  function notifyOcrProgress(handlers, message) {
+    if (!handlers || typeof handlers.onProgress !== 'function') return;
+    try { handlers.onProgress(message || {}); } catch (_) { /* progress UI must never break OCR */ }
+  }
+
+  function shapeOcrResult(data) {
+    data = data || {};
+    return Object.assign({
+      text: String(data.text || ''),
+      confidence: Math.max(0, Math.min(100, Number(data.confidence) || 0))
+    }, extractOcrConfidence(data));
+  }
+
+  function terminateWorker(worker) {
+    if (!worker) return Promise.resolve();
+    try {
+      const p = worker.terminate();
+      return p && typeof p.then === 'function' ? p.catch(() => {}) : Promise.resolve();
+    } catch (_) { return Promise.resolve(); }
+  }
+
+  /* A failed core or language fetch inside a Tesseract worker can reject
+   * without settling createWorker's promise, which used to leave the UI stuck
+   * on "loading". We probe each mirror's three files first (HEAD requests, a
+   * few KB) and skip unreachable mirrors before a worker is ever spawned. */
+  function probeOcrAsset(url) {
+    if (typeof fetch !== 'function') return Promise.resolve(true);
+    const attempt = (mode) => {
+      let ctrl = null;
+      try { ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null; } catch (_) { ctrl = null; }
+      let timer = null;
+      if (ctrl) timer = setTimeout(() => { try { ctrl.abort(); } catch (_) { /* ignore */ } }, OCR_PROBE_TIMEOUT_MS);
+      const opts = { method: 'HEAD', mode, cache: 'no-store' };
+      if (ctrl) opts.signal = ctrl.signal;
+      let req;
+      try { req = fetch(url, opts); } catch (_) { req = Promise.reject(new Error('fetch failed')); }
+      return Promise.resolve(req).then((res) => {
+        clearTimeout(timer);
+        if (mode === 'no-cors') return true;
+        return Boolean(res && (res.ok || res.type === 'opaque'));
+      }, () => {
+        clearTimeout(timer);
+        return null;
+      });
+    };
+    return attempt('cors').then((ok) => {
+      if (ok === true) return true;
+      if (ok === false) return false; // server answered, e.g. 404
+      return attempt('no-cors').then((fallback) => fallback === true);
+    });
+  }
+
+  function probeOcrMirror(mirror) {
+    const trim = (s) => String(s || '').replace(/\/+$/, '');
+    const coreFile = trim(mirror.corePath) + '/tesseract-core-simd-lstm.wasm.js';
+    const langFile = trim(mirror.langPath) + '/eng.traineddata.gz';
+    return Promise.all([
+      probeOcrAsset(mirror.workerPath),
+      probeOcrAsset(coreFile),
+      probeOcrAsset(langFile)
+    ]).then((r) => r.every(Boolean)).catch(() => false);
   }
 
   /* Extract Tesseract.js word and line confidence data where available.
@@ -179,49 +299,135 @@
     return { overall: Number.isFinite(Number(result.confidence)) ? Number(result.confidence) : null, lines: [], wordMap: {}, wordDataAvailable: false };
   }
 
-  /* Run OCR on a File/Blob/object URL. Images never leave the browser. */
+  /* Run OCR on a File/Blob/object URL. Images never leave the browser.
+   * Each mirror attempt has an inactivity timer and a hard cap; the worker is
+   * always terminated on success, failure, timeout or cancellation. */
   async function recognizeImage(source, handlers) {
     handlers = handlers || {};
     let T;
     try {
       T = await ensureTesseract();
     } catch (err) {
-      throw ocrError('The OCR engine could not be loaded. Tesseract.js and its language data are fetched from a CDN on first use — check your internet connection and try again.', 'OCR_UNAVAILABLE');
+      throw ocrError(OCR_UNAVAILABLE_MESSAGE, 'OCR_UNAVAILABLE');
     }
-    if (handlers.isCancelled && handlers.isCancelled()) throw ocrError('OCR cancelled.', 'OCR_CANCELLED');
-    const logger = (m) => { if (typeof handlers.onProgress === 'function') handlers.onProgress(m || {}); };
-    let worker = null;
-    try {
-      if (typeof T.createWorker === 'function') {
-        worker = await T.createWorker('eng', 1, { logger });
-        if (handlers.registerWorker) handlers.registerWorker(worker);
-        if (handlers.isCancelled && handlers.isCancelled()) {
-          try { await worker.terminate(); } catch (_) { /* ignore */ }
+    if (isOcrCancelled(handlers)) throw ocrError('OCR cancelled.', 'OCR_CANCELLED');
+    const register = (w) => { if (handlers.registerWorker) { try { handlers.registerWorker(w); } catch (_) { /* ignore */ } } };
+
+    if (typeof T.createWorker !== 'function') {
+      // Legacy fallback (Tesseract.js v4-style API without createWorker)
+      let legacyTimer = null;
+      const legacyTimeout = new Promise((_, reject) => {
+        legacyTimer = setTimeout(() => reject(ocrError('OCR timed out', 'OCR_TIMEOUT')), OCR_TOTAL_TIMEOUT_MS);
+      });
+      try {
+        const logger = (m) => notifyOcrProgress(handlers, m);
+        const res = await Promise.race([Promise.resolve(T.recognize(source, 'eng', { logger })), legacyTimeout]);
+        clearTimeout(legacyTimer);
+        return shapeOcrResult(res && res.data);
+      } catch (err) {
+        clearTimeout(legacyTimer);
+        if (isOcrCancelled(handlers) || (err && err.code === 'OCR_CANCELLED')) throw ocrError('OCR cancelled.', 'OCR_CANCELLED');
+        if (err && err.code === 'OCR_TIMEOUT') {
+          console.warn('[KasMate] Legacy OCR timed out');
+          throw ocrError(OCR_TIMEOUT_MESSAGE, 'OCR_TIMEOUT');
+        }
+        console.warn('[KasMate] OCR failed', err);
+        throw ocrError(OCR_FAILED_MESSAGE, 'OCR_FAILED');
+      }
+    }
+
+    let loadFailed = false;
+    let tried = 0;
+    for (let i = 0; i < OCR_MIRRORS.length; i++) {
+      if (isOcrCancelled(handlers)) throw ocrError('OCR cancelled.', 'OCR_CANCELLED');
+      const mirror = OCR_MIRRORS[i];
+      const reachable = await probeOcrMirror(mirror);
+      if (isOcrCancelled(handlers)) throw ocrError('OCR cancelled.', 'OCR_CANCELLED');
+      if (!reachable) {
+        console.warn('[KasMate] OCR mirror unreachable, skipping', mirror.id);
+        loadFailed = true;
+        continue;
+      }
+      if (tried > 0) notifyOcrProgress(handlers, { status: 'kas-mirror', progress: 0, attempt: tried + 1 });
+      tried += 1;
+      let worker = null;
+      let phase = 'load';
+      let timedOut = false;
+      let idleTimer = null;
+      let totalTimer = null;
+      let rejectOnTimeout = null;
+      const timeoutPromise = new Promise((_, reject) => { rejectOnTimeout = reject; });
+      // Prevent unhandled rejections from the loser of a timeout race.
+      timeoutPromise.catch(() => {});
+      const stopTimers = () => { clearTimeout(idleTimer); clearTimeout(totalTimer); idleTimer = null; totalTimer = null; };
+      const bumpIdle = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          timedOut = true;
+          rejectOnTimeout(ocrError('OCR timed out', 'OCR_TIMEOUT'));
+        }, OCR_IDLE_TIMEOUT_MS);
+      };
+      totalTimer = setTimeout(() => {
+        timedOut = true;
+        rejectOnTimeout(ocrError('OCR timed out', 'OCR_TIMEOUT'));
+      }, OCR_TOTAL_TIMEOUT_MS);
+      const logger = (m) => {
+        bumpIdle();
+        if (m && /recognizing/i.test(String(m.status || ''))) phase = 'recognize';
+        notifyOcrProgress(handlers, m || {});
+      };
+      try {
+        bumpIdle();
+        const createPromise = Promise.resolve(T.createWorker('eng', 1, {
+          logger,
+          workerPath: mirror.workerPath,
+          corePath: mirror.corePath,
+          langPath: mirror.langPath,
+          workerBlobURL: true,
+          cacheMethod: 'write'
+        }));
+        // If the attempt times out while the worker is still starting, close the late worker.
+        createPromise.then((late) => { if (timedOut || isOcrCancelled(handlers)) terminateWorker(late); }, () => {});
+        worker = await Promise.race([createPromise, timeoutPromise]);
+        register(worker);
+        if (isOcrCancelled(handlers)) throw ocrError('OCR cancelled.', 'OCR_CANCELLED');
+        phase = 'recognize';
+        const res = await Promise.race([Promise.resolve(worker.recognize(source)), timeoutPromise]);
+        stopTimers();
+        const done = worker;
+        worker = null;
+        register(null);
+        await terminateWorker(done);
+        return shapeOcrResult(res && res.data);
+      } catch (err) {
+        stopTimers();
+        const failed = worker;
+        worker = null;
+        register(null);
+        await terminateWorker(failed);
+        if (isOcrCancelled(handlers) || (err && err.code === 'OCR_CANCELLED')) {
           throw ocrError('OCR cancelled.', 'OCR_CANCELLED');
         }
-        const res = await worker.recognize(source);
-        try { await worker.terminate(); } catch (_) { /* ignore */ }
-        if (handlers.registerWorker) handlers.registerWorker(null);
-        const data = (res && res.data) || {};
-        return Object.assign({
-          text: String(data.text || ''),
-          confidence: Math.max(0, Math.min(100, Number(data.confidence) || 0))
-        }, extractOcrConfidence(data));
+        if (timedOut || (err && err.code === 'OCR_TIMEOUT')) {
+          console.warn('[KasMate] OCR timed out using mirror', mirror.id, 'during', phase);
+          if (phase === 'load') {
+            // A mirror can pass its probe and still stall while loading; try the next one.
+            loadFailed = true;
+            continue;
+          }
+          throw ocrError(OCR_TIMEOUT_MESSAGE, 'OCR_TIMEOUT');
+        }
+        console.warn('[KasMate] OCR attempt failed', mirror.id, 'during', phase, err);
+        if (phase === 'recognize') {
+          // The reader and language data loaded fine; the failure is specific to
+          // this image/recognition run, so another mirror would not help.
+          throw ocrError(OCR_FAILED_MESSAGE, 'OCR_FAILED');
+        }
+        loadFailed = true;
       }
-      // Legacy fallback (Tesseract.js v4-style API)
-      const res = await T.recognize(source, 'eng', { logger });
-      const data = (res && res.data) || {};
-      return Object.assign({
-        text: String(data.text || ''),
-        confidence: Math.max(0, Math.min(100, Number(data.confidence) || 0))
-      }, extractOcrConfidence(data));
-    } catch (err) {
-      if (worker) { try { await worker.terminate(); } catch (_) { /* ignore */ } }
-      if (handlers.registerWorker) handlers.registerWorker(null);
-      if (err && err.code === 'OCR_CANCELLED') throw err;
-      console.warn('[KasMate] OCR failed', err);
-      throw ocrError('Text recognition failed while processing this image. Check your connection (the OCR engine loads from a CDN on first use), then try again or enter the transaction manually.', 'OCR_FAILED');
     }
+    if (loadFailed) throw ocrError(OCR_UNAVAILABLE_MESSAGE, 'OCR_UNAVAILABLE');
+    throw ocrError(OCR_FAILED_MESSAGE, 'OCR_FAILED');
   }
 
   /* ------------------------------ Text cleaning ----------------------------- */
@@ -268,12 +474,12 @@
     const foreign = currencies.filter((c) => c !== workspaceCurrency);
     let currency;
     if (!currencies.length) {
-      currency = { value: null, status: 'verify', note: `No currency symbol or code was recognised — ${workspaceCurrency} is assumed from the active workspace.`, all: [], foreign: [] };
+      currency = { value: null, status: 'verify', note: `No currency symbol or code was found — ${workspaceCurrency} is assumed from the active workspace.`, all: [], foreign: [] };
     } else if (!foreign.length) {
       currency = { value: workspaceCurrency, status: 'ok', note: `Currency matches the ${workspaceCurrency} workspace.`, all: currencies, foreign: [] };
     } else {
       const chosen = foreign[0];
-      currency = { value: chosen, status: 'missing', note: `Detected ${chosen}, but the active workspace uses ${workspaceCurrency}. KasMate never converts currencies silently.`, all: currencies, foreign, supported: SUPPORTED_CURRENCIES.includes(chosen) };
+      currency = { value: chosen, status: 'missing', note: `The receipt shows ${chosen}, but the active workspace uses ${workspaceCurrency}. KasMate never converts currencies automatically.`, all: currencies, foreign, supported: SUPPORTED_CURRENCIES.includes(chosen) };
     }
     const cls = receipt.classification;
     const typeGuess = {
@@ -343,12 +549,12 @@
   function suggestionFor(d) {
     const pm = KM.PAYMENT_METHODS[d.paymentMethod] ? KM.PAYMENT_METHODS[d.paymentMethod].label : d.paymentMethod;
     switch (d.type) {
-      case 'income': return `Record as Sales candidate · ${d.taxable ? 'taxable' : 'non-taxable'} · ${pm}`;
-      case 'expense': return `Record as Business Expense candidate · ${d.subcategory || 'Other'} · outside taxable sales`;
-      case 'owner_deposit': return 'Record as Owner Deposit candidate (equity) · not revenue · excluded from taxable sales';
-      case 'owner_withdrawal': return 'Record as Personal Withdrawal candidate · not a business expense · excluded from taxable sales';
+      case 'income': return `Save as Sales · ${d.taxable ? 'taxable' : 'non-taxable'} · ${pm}`;
+      case 'expense': return `Save as Business Expense · ${d.subcategory || 'Other'} · not counted in taxable sales`;
+      case 'owner_deposit': return 'Save as Owner Deposit (equity) · not revenue · not in taxable sales';
+      case 'owner_withdrawal': return 'Save as Personal Withdrawal · not a business expense · not in taxable sales';
       case 'debt_payment': return d.appliedCredit ? `Apply to open credit sale ${d.appliedCredit.id} (${KM.DateUtil.format(d.appliedCredit.date)}) · not revenue` : 'Link to an open credit sale · not revenue';
-      case 'refund': return `Record as Refund candidate · reduces revenue and cash · ${d.taxable ? 'reduces taxable sales' : 'non-taxable'}`;
+      case 'refund': return `Save as Refund · reduces revenue and cash · ${d.taxable ? 'reduces taxable sales' : 'non-taxable'}`;
       default: return 'Choose the correct transaction type in Edit before saving';
     }
   }
@@ -382,7 +588,7 @@
      * is needed to classify a structured document. */
     const draft = {
       rawInput: `Receipt image · ${String(opts.fileName || 'uploaded image').slice(0, 80)}`,
-      parser: 'Tesseract.js OCR + dedicated receipt parser',
+      parser: 'Receipt reader',
       parserVersion: KM.ReceiptParser.version,
       adapter: 'image-ocr',
       origin: 'image',
@@ -476,7 +682,7 @@
       draft.paymentMethodAssumed = true;
       paymentCoerced = true;
       const assumedLabel = KM.PAYMENT_METHODS[draft.paymentMethod] ? KM.PAYMENT_METHODS[draft.paymentMethod].label : draft.paymentMethod;
-      draft.assumptions.push(`“Credit” wording was read on the image, but this draft is not an income sale — ${assumedLabel} assumed. Edit the payment method if needed.`);
+      draft.assumptions.push(`“Credit” wording was read on the image, but this receipt is not an income sale — ${assumedLabel} assumed. Edit the payment method if needed.`);
     }
 
     /* Currency mismatch protection (never convert silently) */
@@ -496,26 +702,26 @@
 
     if (!cleanText) {
       addReason('ocr_no_text', 'No readable text found', 'No text could be read from this image. Use Edit details to enter the transaction manually, or go back and upload a clearer photo.', true);
-      addIssue('image', 'No text was recognised in the uploaded image.');
+      addIssue('image', 'No text was found in the uploaded image.');
     } else if (confidence < 50) {
-      addReason('low_ocr_confidence', 'Low OCR confidence', `Text recognition confidence is low (${Math.round(confidence)}%). Check and correct every field in Edit details before saving.`, true);
-      addIssue('image', `OCR confidence is low (${Math.round(confidence)}%).`);
+      addReason('low_ocr_confidence', 'Low reading accuracy', `Reading accuracy is low (${Math.round(confidence)}%). Check and correct every field in Edit details before saving.`, true);
+      addIssue('image', `Reading accuracy is low (${Math.round(confidence)}%).`);
     }
 
-    /* Classification: candidate or explicit user choice */
+    /* Classification: suggested type or explicit user choice */
     if (extraction.classification.needsUserChoice) {
       addReason('unknown_type', 'Transaction type could not be determined', `${extraction.classification.reason} Choose the transaction type in Edit details before saving.`, true);
       addIssue('type', extraction.classification.reason);
     } else {
-      addReason('image_type_inferred', `Transaction type: ${KM.UI ? KM.UI.typeLabel(type) : type} candidate`, `${extraction.classification.reason}${extraction.classification.evidence.length ? ` Evidence: ${extraction.classification.evidence.join('; ')}.` : ''}`, false);
+      addReason('image_type_inferred', `Suggested type: ${KM.UI ? KM.UI.typeLabel(type) : type}`, `${extraction.classification.reason}${extraction.classification.evidence.length ? ` Evidence: ${extraction.classification.evidence.join('; ')}.` : ''}`, false);
     }
     const criticalUncertain = extraction.uncertainFields.filter((f) => ['merchant', 'date', 'items', 'quantity', 'unitPrice', 'subtotal', 'tax', 'total', 'payment', 'currency'].includes(f));
     if (criticalUncertain.length) {
-      addReason('field_confidence_review', 'Fields need manual verification', `OCR confidence is ${Math.round(confidence)}%. Check these fields against the receipt: ${criticalUncertain.join(', ')}.`, false);
+      addReason('field_confidence_review', 'Some details need a quick check', `Reading accuracy is ${Math.round(confidence)}%. Check these details against the receipt: ${criticalUncertain.join(', ')}.`, false);
     }
     if (extraction.validation.discrepancies.length) {
       const msg = extraction.validation.discrepancies.map((d) => d.message).join(' ');
-      addReason('arithmetic_mismatch', 'Receipt calculations do not match', `${msg} Values were not altered. Edit the amount or check “I manually verified the receipt” in Edit details before saving.`, true);
+      addReason('arithmetic_mismatch', 'Receipt totals do not match', `${msg} Nothing was changed automatically. Edit the amount or tick “I checked the receipt totals myself” in Edit details before saving.`, true);
       addIssue('total', msg);
     }
     if (extraction.validation.taxIncludedInTotal) {
@@ -523,10 +729,10 @@
     }
     if (total === null) {
       addReason('missing_total', 'Total amount is missing', 'No total could be read from this receipt. Edit details to enter the total before saving.', true);
-      addAssumption('No total was recognised — enter the amount from the receipt in Edit details.');
+      addAssumption('No total was found — enter the amount from the receipt in Edit details.');
     } else if (extraction.total.ambiguous) {
-      addReason('ambiguous_total', 'Multiple possible totals found', `Several total candidates were detected (${extraction.total.candidates.join(', ')}). Edit the total amount so it matches the receipt.`, true);
-      addIssue('total', 'Multiple total candidates were detected on the image.');
+      addReason('ambiguous_total', 'Multiple possible totals found', `Several possible totals were found (${extraction.total.candidates.join(', ')}). Edit the total amount so it matches the receipt.`, true);
+      addIssue('total', 'Several possible totals were found on the receipt.');
     } else if (extraction.total.inferred) {
       addReason('inferred_total', 'Total was inferred, not printed', `${extraction.total.note} Verify or edit the total in Edit details before saving.`, true);
       addIssue('total', extraction.total.note);
@@ -534,22 +740,22 @@
       addReason('total_needs_verification', 'Total amount needs verification', extraction.total.note || 'The total was flagged for verification — check it against the receipt.', false);
     }
     if (!extraction.date.value) {
-      addAssumption('No date was recognised on the image — today’s date was used. Edit the date if the receipt is dated differently.');
+      addAssumption('No date was found on the receipt — today’s date was used. Edit the date if the receipt is dated differently.');
     }
     if (items.length > 1) {
-      addAssumption(`${items.length} line items were recognised. The grand total is recorded once (tax included); line items are listed below for review.`);
+      addAssumption(`${items.length} line items were found. The grand total is recorded once (tax included); line items are listed below for review.`);
     } else if (!items.length) {
-      addAssumption('No individual line items were recognised. The receipt total is used directly.');
+      addAssumption('No individual line items were found. The receipt total is used directly.');
     }
     if (draft.currencyMismatch) {
       const foreign = draft.currency;
-      addReason('currency_mismatch', 'Currency mismatch', `Detected ${foreign} but the active ${c.name} workspace uses ${c.currency}. KasMate never converts or mixes currencies silently. Switch the country workspace or edit the amount in ${c.currency}.`, true);
-      addIssue('currency', `Detected ${foreign} in the image; active workspace currency is ${c.currency}.`);
+      addReason('currency_mismatch', 'Currency does not match', `The receipt shows ${foreign}, but the active ${c.name} workspace uses ${c.currency}. KasMate never converts or mixes currencies automatically. Switch the country workspace or edit the amount in ${c.currency}.`, true);
+      addIssue('currency', `The receipt shows ${foreign}; the active workspace currency is ${c.currency}.`);
     }
     if (type === 'income' && draft.quantity === null && total !== null) {
       addReason('missing_quantity_info', 'Quantity not stated', 'A total was found without a quantity or unit price. Confirm that the total is correct, or edit to add the quantity breakdown.', false);
     }
-    addReason('image_ocr', 'Extracted from a receipt image', 'Tesseract.js OCR recognised the text in your image and the dedicated receipt parser normalised and validated it locally. OCR may misread amounts, dates or item descriptions — review every field before confirming.', false);
+    addReason('image_ocr', 'Read from a receipt image', 'The text was read on your device and checked with clear rules. Receipt reading can misread amounts, dates or item names — please review every field before confirming.', false);
 
     /* Field-level statuses for the UI */
     const fields = Object.assign({}, extraction.fields, {
@@ -591,7 +797,7 @@
       }) : null;
       draft.duplicateOf = dup ? dup.id : null;
       if (dup) {
-        const dupMsg = `This looks identical to ${dup.id} (${dup.description}, ${KM.Format.money(dup.total, country)}, ${KM.DateUtil.format(dup.date)}). Duplicate records distort your cashbook and tax estimate. Edit the draft (for example, the date or description) if this is a separate transaction.`;
+        const dupMsg = `This looks identical to ${dup.id} (${dup.description}, ${KM.Format.money(dup.total, country)}, ${KM.DateUtil.format(dup.date)}). Duplicate records distort your cashbook and tax estimate. Edit the details (for example, the date or description) if this is a separate transaction.`;
         addReason('duplicate', 'Possible duplicate transaction', dupMsg, true);
         addIssue('duplicate', `Possible duplicate of ${dup.id}.`);
       }

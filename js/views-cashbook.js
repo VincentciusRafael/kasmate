@@ -104,7 +104,7 @@
     const lockedAttr = locked ? 'disabled' : '';
     return `<form id="tx-form" class="tx-form" novalidate>
       ${locked ? `<div class="form-banner info">${KM.UI.icon('receipt', 17)}<div><strong>Linked to invoice ${esc(tx.invoiceId)}</strong><p>Amount, description and tax fields are managed by the invoice. You can still edit the payment date, method and notes. To change the amount, mark the invoice unpaid first.</p></div></div>` : ''}
-      ${tx && tx.status === 'pending' ? `<div class="form-banner warning">${KM.UI.icon('shield-alert', 17)}<div><strong>Waiting for safety confirmation</strong><p>This record is currently excluded from every summary. Saving changes keeps it pending; “Confirm &amp; save” posts it to the ledger.</p></div></div>` : ''}
+      ${tx && tx.status === 'pending' ? `<div class="form-banner warning">${KM.UI.icon('shield-alert', 17)}<div><strong>Waiting for your confirmation</strong><p>This record is currently excluded from every summary. Saving changes keeps it pending; “Confirm &amp; save” adds it to your confirmed records.</p></div></div>` : ''}
       <div class="form-grid form-grid-3">
         <label class="field span-3"><span>Description <em>*</em></span><input type="text" id="tf-desc" maxlength="220" value="${esc(d.description)}" placeholder="e.g. Sold 15 iced coffees" ${locked ? 'disabled' : ''} data-autofocus /></label>
         <label class="field"><span>Transaction type <em>*</em></span><select id="tf-type" ${locked ? 'disabled' : ''}>${typeOptions}</select></label>
@@ -244,7 +244,7 @@
     const state = KM.state; const country = state.app.activeCountry; const c = KM.getCountry(country);
     const api = KM.UI.openModal({
       title: 'Add transaction', eyebrow: `${c.name} workspace · ${c.currency}`, icon: 'plus', iconTone: 'emerald', size: 'lg',
-      subtitle: 'Record a structured entry directly. Currency is locked to the active workspace so currencies never mix.',
+      subtitle: 'Add a transaction directly. Currency is fixed to the active workspace so currencies never mix.',
       body: formHtml(state, null, country, opts),
       footer: `<button type="button" class="btn btn-ghost" id="tx-cancel">Cancel</button><button type="button" class="btn btn-primary" id="tx-save">${KM.UI.icon('check', 16)} Add transaction</button>`,
       onMount(panel, modal) { bindForm(panel, modal, state, null, country, opts); const f = panel.querySelector('#tf-desc'); if (f) setTimeout(() => f.focus(), 40); }
@@ -263,7 +263,7 @@
         : `<button type="button" class="btn btn-primary" id="tx-save">${KM.UI.icon('check', 16)} Save changes</button>`}`;
     return KM.UI.openModal({
       title: 'Edit transaction', eyebrow: `${tx.id} · ${c.name} · ${c.currency}`, icon: 'edit', iconTone: 'navy', size: 'lg',
-      subtitle: tx.invoiceId ? 'This entry is linked to an invoice.' : 'Update the record. Classification rules are re-applied on save.',
+      subtitle: tx.invoiceId ? 'This entry is linked to an invoice.' : 'Update the record. Category updates automatically if you change the type.',
       body: formHtml(state, tx, country, opts), footer,
       onMount(panel, modal) { bindForm(panel, modal, state, tx, country, opts); }
     });
@@ -310,7 +310,7 @@
     opts = opts || {};
     const state = KM.state; const tx = KM.Transactions.getById(state, id);
     if (!tx) return;
-    const linkedNote = tx.invoiceId ? `<p class="confirm-warn">${KM.UI.icon('alert-triangle', 15)} This entry was created from invoice <strong>${esc(tx.invoiceId)}</strong>. Deleting it will mark that invoice as <strong>unpaid</strong> so the ledger stays consistent.</p>` : '';
+    const linkedNote = tx.invoiceId ? `<p class="confirm-warn">${KM.UI.icon('alert-triangle', 15)} This entry was created from invoice <strong>${esc(tx.invoiceId)}</strong>. Deleting it will mark that invoice as <strong>unpaid</strong> so the records stay consistent.</p>` : '';
     const ok = await KM.UI.confirm({
       title: 'Delete this transaction?', tone: 'danger', confirmLabel: 'Delete transaction', cancelLabel: 'Keep it',
       message: `<p><strong>${esc(tx.description)}</strong></p><p class="confirm-amount">${money(tx.total, tx.country)} · ${esc(KM.DateUtil.format(tx.date))} · ${esc(tx.id)}</p><p>This removes the record from the cashbook and recalculates every summary, cash-health indicator and tax estimate. This cannot be undone.</p>${linkedNote}`,
@@ -339,21 +339,21 @@
       <div class="safety-panel has-blocking">
         <div class="safety-head">
           <span class="safety-ico">${KM.UI.icon('shield-alert', 21)}</span>
-          <div><span class="safety-kicker">SAFETY CONFIRMATION · EXCLUDED FROM SUMMARIES</span><h3>Confirm before this touches your books</h3></div>
-          <span class="badge badge-amber">Awaiting review</span>
+          <div><span class="safety-kicker">PLEASE REVIEW · EXCLUDED FROM SUMMARIES</span><h3>Check the details before confirming</h3></div>
+          <span class="badge badge-amber">Needs confirmation</span>
         </div>
         <div class="safety-type-row">
-          <div><small>DETECTED TYPE</small><strong><span class="pv-badge tone-${tone}">${KM.UI.icon(KM.UI.typeIcon(tx.type), 14)}${esc(KM.UI.typeLabel(tx.type))}</span></strong></div>
-          <div><small>SUGGESTED INTERPRETATION</small><strong>${esc(suggestionFor(tx))}</strong></div>
+          <div><small>TRANSACTION TYPE</small><strong><span class="pv-badge tone-${tone}">${KM.UI.icon(KM.UI.typeIcon(tx.type), 14)}${esc(KM.UI.typeLabel(tx.type))}</span></strong></div>
+          <div><small>SUGGESTED RECORDING</small><strong>${esc(suggestionFor(tx))}</strong></div>
         </div>
         <ul class="safety-reasons">
           ${storedReason}
-          <li><span class="reason-ico">${KM.UI.icon('info', 16)}</span><div><strong>Classification rule</strong><p>${esc(semanticReason(tx))}</p></div></li>
+          <li><span class="reason-ico">${KM.UI.icon('info', 16)}</span><div><strong>Why this type was chosen</strong><p>${esc(semanticReason(tx))}</p></div></li>
           ${linkedCredit ? `<li><span class="reason-ico">${KM.UI.icon('link', 16)}</span><div><strong>Linked open credit sale</strong><p>${esc(linkedCredit.id)} · ${esc(linkedCredit.description)} · ${esc(KM.DateUtil.format(linkedCredit.date))}</p></div></li>` : ''}
         </ul>
         <div class="impact-block"><small>POTENTIAL FINANCIAL IMPACT · IF CONFIRMED</small><div class="impact-chips">${impactChipsHtml(tx)}</div></div>
       </div>
-      <div class="pv-section-head"><h3>Extracted details</h3><span class="badge badge-amber"><span class="badge-dot"></span>Unconfirmed</span></div>
+      <div class="pv-section-head"><h3>Transaction details</h3><span class="badge badge-amber"><span class="badge-dot"></span>Unconfirmed</span></div>
       <div class="pv-grid">
         <div class="pv-field"><small>Description</small><strong>${esc(tx.description)}</strong></div>
         <div class="pv-field"><small>Transaction type</small><strong>${esc(KM.UI.typeLabel(tx.type))}</strong></div>
@@ -366,10 +366,10 @@
         <div class="pv-field"><small>Payment method</small><strong>${esc(KM.UI.paymentLabel(tx.paymentMethod))}</strong></div>
         <div class="pv-field"><small>Taxable sales</small><strong>${(tx.type === 'income' || tx.type === 'refund') ? (tx.taxable ? 'Taxable' : 'Non-taxable') : 'Outside tax base'}</strong></div>
       </div>
-      <p class="review-foot-note">${KM.UI.icon('info', 14)} Confirming posts this record to confirmed summaries. Nothing changes unless you confirm.</p>
+      <p class="review-foot-note">${KM.UI.icon('info', 14)} Confirming includes this record in your summaries. Nothing changes unless you confirm.</p>
     </div>`;
     const api = KM.UI.openModal({
-      title: 'Safety confirmation', eyebrow: `Pending transaction review · ${tx.id}`, icon: 'shield-alert', iconTone: 'amber', size: 'lg', body,
+      title: 'Review before confirming', eyebrow: `Pending transaction · ${tx.id}`, icon: 'shield-alert', iconTone: 'amber', size: 'lg', body,
       footer: `<button type="button" class="btn btn-ghost btn-danger-text" id="rv-cancel">Cancel</button>
         <div class="modal-foot-right"><button type="button" class="btn btn-secondary" id="rv-edit">${KM.UI.icon('edit', 16)} Edit</button><button type="button" class="btn btn-primary" id="rv-confirm" data-autofocus>${KM.UI.icon('shield', 16)} Confirm &amp; save</button></div>`,
       onMount(panel, modal) {
@@ -384,7 +384,7 @@
             if (dup) { KM.UI.toast(`A confirmed duplicate exists (${dup.id}). Edit this record before confirming.`, { type: 'error' }); return; }
             KM.Transactions.confirm(state, tx.id);
             modal.close(true);
-            KM.UI.toast(`${tx.description} confirmed and posted to the ledger.`, { type: 'success', title: 'Now included in summaries' });
+            KM.UI.toast(`${tx.description} confirmed and added to your cashbook.`, { type: 'success', title: 'Now included in summaries' });
             finish('confirmed');
           } catch (e) { KM.UI.toast(e.message || 'Could not confirm this transaction.', { type: 'error' }); }
         });
@@ -448,7 +448,7 @@
       <td data-label="Amount" class="ta-right"><span class="tt-amount num tone-${tone}">${cashSign(t.type)}${money(t.total, country)}</span></td>
       <td data-label="Status">${KM.UI.txStatusBadge(t)}</td>
       <td data-label="Actions" class="ta-right"><div class="row-actions">
-        ${pending ? `<button type="button" class="icon-btn sm" data-action="review" title="Review for safety confirmation" aria-label="Review ${esc(t.id)}">${KM.UI.icon('shield-alert', 16)}</button>` : `<button type="button" class="icon-btn sm" data-action="view" title="View details" aria-label="View ${esc(t.id)}">${KM.UI.icon('eye', 16)}</button>`}
+        ${pending ? `<button type="button" class="icon-btn sm" data-action="review" title="Review before confirming" aria-label="Review ${esc(t.id)}">${KM.UI.icon('shield-alert', 16)}</button>` : `<button type="button" class="icon-btn sm" data-action="view" title="View details" aria-label="View ${esc(t.id)}">${KM.UI.icon('eye', 16)}</button>`}
         <button type="button" class="icon-btn sm" data-action="edit" title="Edit transaction" aria-label="Edit ${esc(t.id)}">${KM.UI.icon('edit', 16)}</button>
         <button type="button" class="icon-btn sm danger" data-action="delete" title="Delete transaction" aria-label="Delete ${esc(t.id)}">${KM.UI.icon('trash', 16)}</button>
       </div></td>
@@ -465,7 +465,7 @@
         ${KM.UI.pageHead({
           eyebrow: `Cashbook · ${esc(c.workspaceLabel)}`,
           title: 'Every transaction, accounted for.',
-          subtitle: 'Search and manage the full ledger. Pending items remain visible here but are excluded from confirmed summaries and tax estimates until you approve them.',
+          subtitle: 'Search and manage all your transactions. Pending items are visible here but stay out of summaries and tax estimates until you confirm them.',
           actions: `<button type="button" class="btn btn-secondary" id="cb-smart">${KM.UI.icon('sparkles', 16)} Smart Entry</button><button type="button" class="btn btn-primary" id="cb-add">${KM.UI.icon('plus', 16)} Add transaction</button>`
         })}
         <section class="card cb-card enter-up">
@@ -506,7 +506,7 @@
         if (rows.length) tbodyWrap.setAttribute('tabindex', '0'); else tbodyWrap.removeAttribute('tabindex');
         const anyFilter = filters.search || filters.type !== 'all' || filters.category !== 'all' || filters.status !== 'all' || filters.from || filters.to;
         clearBtn.hidden = !anyFilter;
-        summary.innerHTML = `<div class="cb-summary-left"><span class="badge badge-navy-soft">${KM.UI.flag(filters.country)} ${esc(KM.getCountry(filters.country).currency)} ledger</span><span><strong>${rows.length}</strong> record${rows.length === 1 ? '' : 's'} match${rows.length === 1 ? 'es' : ''} your filters</span>${pendingShown ? `<span class="cb-pending-count">${KM.UI.icon('shield-alert', 14)} ${pendingShown} pending · excluded from totals</span>` : ''}</div>
+        summary.innerHTML = `<div class="cb-summary-left"><span class="badge badge-navy-soft">${KM.UI.flag(filters.country)} ${esc(KM.getCountry(filters.country).currency)} cashbook</span><span><strong>${rows.length}</strong> record${rows.length === 1 ? '' : 's'} match${rows.length === 1 ? 'es' : ''} your filters</span>${pendingShown ? `<span class="cb-pending-count">${KM.UI.icon('shield-alert', 14)} ${pendingShown} pending · excluded from totals</span>` : ''}</div>
           <div class="cb-summary-right">${confirmedShown} confirmed${pendingShown ? ` · ${pendingShown} needs review` : ''}</div>`;
         if (!rows.length) {
           tbodyWrap.innerHTML = KM.UI.emptyState('search', 'No transactions match', anyFilter ? 'Try clearing a filter or searching for something broader.' : 'Add your first transaction to this workspace.', anyFilter ? `<button type="button" class="btn btn-secondary btn-sm" id="cb-empty-clear">Clear filters</button>` : `<button type="button" class="btn btn-primary btn-sm" id="cb-empty-add">${KM.UI.icon('plus', 15)} Add transaction</button>`);

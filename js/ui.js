@@ -188,7 +188,7 @@
       </header>`;
     },
     demoBadge(label) {
-      return `<span class="demo-tag"><span>DEMO</span>${esc(label || 'Simulated')}</span>`;
+      return `<span class="demo-tag"><span>ILLUSTRATIVE</span>${esc(label || 'Unverified')}</span>`;
     },
     kpiMeta(label, value, tone) {
       return `<span class="kpi-meta-item ${tone ? 'tone-' + tone : ''}">${esc(label)} <strong>${esc(value)}</strong></span>`;

@@ -216,13 +216,13 @@
         value: taxableRevenue
       },
       {
-        n: 3, title: `Apply the ${rule.thresholdLabel.toLowerCase()} (DEMO)`,
+        n: 3, title: `Apply the ${rule.thresholdLabel.toLowerCase()} (illustrative)`,
         detail: `Allowance configured at ${fmt(allowance)} · remaining allowance after this period: ${fmt(remainingThreshold)}`,
         expression: `max(0, ${fmt(taxableRevenue)} − ${fmt(allowance)}) = ${fmt(aboveAllowance)}`,
         value: aboveAllowance
       },
       {
-        n: 4, title: `Apply the ${rule.rateLabel.toLowerCase()} (DEMO)`,
+        n: 4, title: `Apply the ${rule.rateLabel.toLowerCase()} (illustrative)`,
         detail: `Rate configured at ${ratePct}% · rounded to ${rule.rounding}`,
         expression: `${fmt(aboveAllowance)} × ${ratePct}% = ${fmt(estimatedTax)}`,
         value: estimatedTax
@@ -253,7 +253,7 @@
       nonTaxableTransactions: m.nonTaxableSales + m.ownerDeposits + m.debtCollections,
       aboveAllowance, estimatedTax, pocket: estimatedTax,
       formula: rule.formulaHuman, steps,
-      auditId: `AUDIT-${country}-${rule.version}-${period.toUpperCase()}`,
+      auditId: `AUDIT-${country}-${String(rule.version).replace(/[^A-Za-z0-9]+/g, '-')}-${period.toUpperCase()}`,
       generatedAt: new Date().toISOString()
     };
   }
@@ -381,7 +381,7 @@
     ];
     const warnings = [];
     if (!i.hsCode) warnings.push('HS/HTS code not entered. Duty calculation uses only the rate you provide.');
-    else if (!hsValid) warnings.push('HS/HTS code should contain 6–10 digits. This demo does not validate it against an official tariff schedule.');
+    else if (!hsValid) warnings.push('HS/HTS code should contain 6–10 digits. KasMate does not check it against an official tariff schedule.');
     if (dutyRatePct === 0) warnings.push('Tariff rate is 0%. Verify the applicable duty rate for your product and origin before relying on this estimate.');
     if (quantity <= 0) warnings.push('Enter a quantity greater than zero.');
     if (!(unitPrice > 0)) warnings.push('Enter a unit price greater than zero.');
@@ -392,7 +392,7 @@
       hsValid, warnings, steps,
       rule: KM.BASE_TAX_RULES.US,
       formula: 'Landed cost = Goods + Freight + Insurance + Duty + Destination costs',
-      auditId: 'AUDIT-US-DEMO-1.0',
+      auditId: 'AUDIT-US-Illustrative-1.0',
       generatedAt: new Date().toISOString()
     };
   };
@@ -479,8 +479,8 @@
     });
     items.push({
       id: 'demo-rules-v1', tone: 'neutral', icon: 'info',
-      title: 'Tax rules are illustrative DEMO values',
-      body: 'KasMate uses fixed deterministic demo rules. Rates and thresholds are unverified and editable in Settings.',
+      title: 'Tax rules are illustrative and unverified',
+      body: 'Rates and allowances are illustrative values you can edit in Settings. Confirm official figures before relying on them.',
       action: 'tax', time: today
     });
     return items.sort((a, b) => {

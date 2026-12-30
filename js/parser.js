@@ -1,4 +1,4 @@
-/* KasMate — Smart Entry parser (deterministic local rules, simulated extraction)
+/* KasMate — Smart Entry parser (fixed local rules, rule-based extraction)
  * No external AI model is connected. The `adapters` map is the seam where a future
  * model adapter (e.g. Adaption Labs) could return the same structured draft shape.
  */
@@ -303,7 +303,7 @@
     const date = ctx.date || KM.DateUtil.today();
     const lower = raw.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ');
     const result = {
-      rawInput: raw, parser: 'Local deterministic rules', parserVersion: '1.0.0', adapter: 'local-rules',
+      rawInput: raw, parser: 'Local rules', parserVersion: '1.0.0', adapter: 'local-rules',
       country, currency: c.currency, date,
       type: 'other', category: 'Other Transactions', description: '', item: '',
       quantity: null, unit: null, unitPrice: null, total: null, paymentMethod: c.defaultPayment, paymentMethodAssumed: false,
@@ -427,8 +427,8 @@
     if (foreign.length) {
       result.currencyMismatch = true;
       result.currency = foreign[0];
-      addReason('currency_mismatch', 'Currency mismatch', `Detected ${foreign[0]} but the active ${c.name} workspace uses ${c.currency}. KasMate never converts or mixes currencies silently. Switch the country workspace or edit the amount in ${c.currency}.`, true);
-      addIssue('currency', `Detected ${foreign[0]} in input; active workspace currency is ${c.currency}.`, 'error');
+      addReason('currency_mismatch', 'Currency does not match', `The amount is in ${foreign[0]}, but the active ${c.name} workspace uses ${c.currency}. KasMate never converts or mixes currencies automatically. Switch the country workspace or enter the amount in ${c.currency}.`, true);
+      addIssue('currency', `The amount is in ${foreign[0]}; the active workspace currency is ${c.currency}.`, 'error');
     }
 
     let unitPrice = unitInfo ? unitInfo.value : result.unitPrice;
@@ -456,7 +456,7 @@
       } else if (unitPrice !== null && qty === null) {
         total = null;
         addIssue('quantity', 'Quantity is missing, so the total cannot be calculated from the unit price.', 'error');
-        addReason('missing_quantity', 'Quantity is missing', `A unit price of ${KM.Format.money(unitPrice, country)} was found, but no quantity. Add a quantity so KasMate can calculate the total (unit price × quantity).`, true);
+        addReason('missing_quantity', 'Quantity is missing', `A unit price of ${KM.Format.money(unitPrice, country)} was found, but no quantity. Add a quantity so KasMate can work out the total (unit price × quantity).`, true);
       } else if (qty !== null && unitPrice !== null && statedTotal === null) {
         total = round2(qty * unitPrice);
       }
@@ -465,20 +465,20 @@
       }
       if (total === null && !priceMismatch) {
         if (!result.blockingIssues.some((b) => b.field === 'total' || b.field === 'quantity')) {
-          addReason('missing_price', 'Price or total is missing', 'No price or total amount was found. Edit the draft to add the amount before saving.', true);
+          addReason('missing_price', 'Price or total is missing', 'No price or total amount was found. Use Edit details to add the amount before saving.', true);
           addIssue('total', 'No price or total amount was found.', 'error');
         }
       }
     } else if (type === 'owner_deposit' || type === 'owner_withdrawal' || type === 'debt_payment' || type === 'refund') {
       if (statedTotal !== null) total = statedTotal;
       else {
-        addReason('missing_amount', 'Amount is missing', 'No amount was found in the description. Edit the draft to add the amount before saving.', true);
+        addReason('missing_amount', 'Amount is missing', 'No amount was found in the description. Use Edit details to add the amount before saving.', true);
         addIssue('total', 'No amount was found.', 'error');
       }
     } else {
       if (statedTotal !== null) total = statedTotal;
       addReason('unknown_type', 'Transaction type could not be determined', 'KasMate could not reliably tell whether this is a sale, expense, owner movement, or debt collection. Edit and choose the transaction type before saving.', true);
-      addIssue('type', 'Transaction type not recognized by the local rules.', 'error');
+      addIssue('type', 'Transaction type could not be identified — choose one in Edit details.', 'error');
     }
 
     result.total = total;
@@ -524,7 +524,7 @@
       result.taxable = country === 'US' ? false : true;
       if (/\b(non[- ]?taxable|exempt|no tax|tanpa pajak)\b/i.test(raw)) { result.taxable = false; addAssumption('Marked non-taxable based on the wording of your input.'); }
       else if (country === 'US') addAssumption('US export sales are not included in any tax estimate — tax is not modelled in US Export mode.');
-      else addAssumption('Marked taxable under the demo tax configuration — edit if this sale is exempt.');
+      else addAssumption('Marked taxable under the current tax setting — edit if this sale is exempt.');
       if (paymentMethod === 'credit') {
         addReason('credit_sale', 'Credit sale — revenue now, cash later', 'This sale will increase revenue and customer receivables, but not available business cash until it is collected. Track the repayment as a Customer Debt transaction.', false);
         result.subcategory = upper ? 'Export sales' : 'Wholesale';
@@ -560,7 +560,7 @@
       description = `Refund — ${item}`;
       result.taxable = country === 'US' ? false : true;
       result.subcategory = 'Refund';
-      addReason('refund', 'Refund — reduces revenue, not an expense', `Confirm this refund of ${total !== null ? KM.Format.money(total, country) : 'the stated amount'}. It reduces revenue and cash. ${country === 'US' ? 'US tax is not modelled in this demo.' : 'Taxable refunds also reduce taxable revenue.'} Edit “Taxable” if the original sale was non-taxable.`, false);
+      addReason('refund', 'Refund — reduces revenue, not an expense', `Confirm this refund of ${total !== null ? KM.Format.money(total, country) : 'the stated amount'}. It reduces revenue and cash. ${country === 'US' ? 'US income tax is not modelled in this workspace.' : 'Taxable refunds also reduce taxable revenue.'} Edit “Taxable” if the original sale was non-taxable.`, false);
       addAssumption(country === 'US' ? 'Refund marked non-taxable; US tax is not modelled.' : 'Refund assumed taxable because it relates to sales — edit if the original sale was non-taxable.');
     } else if (type === 'debt_payment') {
       const customer = extractCustomer(raw);
@@ -569,7 +569,7 @@
       result.subcategory = 'Receivable collection';
       const open = openCreditSales(state, country, customer);
       if (!customer) {
-        addReason('debt_no_customer', 'Customer name missing', 'A debt repayment must be linked to a customer with an open credit sale. Edit the draft to add the customer, or change the type if this is actually a new sale.', true);
+        addReason('debt_no_customer', 'Customer name missing', 'A debt repayment must be linked to a customer with an open credit sale. Use Edit details to add the customer, or change the type if this is actually a new sale.', true);
         addIssue('customer', 'Customer name could not be identified for the debt repayment.', 'error');
       } else if (!open.length) {
         addReason('debt_no_open_credit', 'No open credit sale found', `No unpaid credit sale was found for ${customer}. A customer debt repayment can only be recorded against an open credit sale; it must never be treated as new revenue. If the debt was already settled, do not record it again.`, true);
@@ -606,7 +606,7 @@
       const dup = state ? KM.Transactions.findDuplicate(state, candidate) : null;
       if (dup) {
         result.duplicateOf = dup.id;
-        addReason('duplicate', 'Possible duplicate transaction', `This looks identical to ${dup.id} (${dup.description}, ${KM.Format.money(dup.total, country)}, ${KM.DateUtil.format(dup.date)}). Duplicate records distort your cashbook and tax estimate. Edit the draft (for example, the date or description) if this is a separate transaction.`, true);
+        addReason('duplicate', 'Possible duplicate transaction', `This looks identical to ${dup.id} (${dup.description}, ${KM.Format.money(dup.total, country)}, ${KM.DateUtil.format(dup.date)}). Duplicate records distort your cashbook and tax estimate. Edit the details (for example, the date or description) if this is a separate transaction.`, true);
         addIssue('duplicate', `Possible duplicate of ${dup.id}.`, 'error');
       }
     }
@@ -657,11 +657,11 @@
     return result;
   }
 
-  /* Adapter seam: deterministic local engine is the only active adapter in this prototype. */
+  /* Adapter seam: the local rules engine is the only active adapter. */
   const adapters = {
     'local-rules': {
-      name: 'Local deterministic rules',
-      description: 'Pattern matching + fixed parsing rules. No external AI model is connected.',
+      name: 'Local rules',
+      description: 'Plain pattern matching and fixed rules. No external AI model is connected.',
       extract: parseLocal
     }
     // Future: an "adaption-labs" adapter could implement extract(input, ctx) and return the same draft shape.

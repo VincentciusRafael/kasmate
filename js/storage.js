@@ -92,7 +92,7 @@
   }
   function defaultSettings() {
     return {
-      businessName: 'Kopi Senja Nusantara', ownerName: 'Ayu Prameswari', email: 'ayu@kopisenja.demo',
+      businessName: 'Kopi Senja Nusantara', ownerName: 'Ayu Prameswari', email: 'ayu@kopisenja.example',
       taxRules: { ID: { rate: 0.005, allowance: 500000000 }, IN: { rate: 0.01, allowance: 1500000 } },
       cashHealth: Object.assign({}, KM.CASH_HEALTH_DEFAULTS),
       usExport: Object.assign({}, KM.US_EXPORT_DEFAULTS)
@@ -157,8 +157,8 @@
       accountant: {
         name: str(acc.name, 'Raka Mahendra').slice(0, 80),
         firm: str(acc.firm, 'Mahendra & Rekan').slice(0, 100),
-        email: str(acc.email, 'raka@mahendra.demo').slice(0, 120),
-        credential: str(acc.credential, 'Illustrative CA profile · DEMO').slice(0, 120)
+        email: str(acc.email, 'raka@mahendra.example').slice(0, 120),
+        credential: str(acc.credential, 'Illustrative CA profile').slice(0, 120)
       }
     };
 
@@ -203,7 +203,7 @@
           try { localStorage.setItem(BACKUP_KEY, rawText); } catch (_) { /* ignore */ }
         }
       } catch (err) {
-        console.warn('[KasMate] Stored state could not be read; rebuilding demo state.', err);
+        console.warn('[KasMate] Stored state could not be read; rebuilding sample state.', err);
         try { if (rawText) localStorage.setItem(BACKUP_KEY, rawText); } catch (_) { /* ignore */ }
       }
       const fresh = KM.buildSeedState();

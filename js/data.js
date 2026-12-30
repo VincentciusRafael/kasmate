@@ -1,4 +1,4 @@
-/* KasMate — demo dataset & default state (deterministic, date-relative to first run) */
+/* KasMate — sample dataset & default state (fixed rules, date-relative to first run) */
 (function () {
   'use strict';
   const KM = (window.KasMate = window.KasMate || {});
@@ -124,8 +124,8 @@
       });
     }
 
-    // Indonesia — non-taxable sale (explicitly marked in demo data)
-    addTx('ID', { date: ago(52), type: 'income', description: 'Event space rental — marked non-taxable (demo)', total: 1500000, taxable: false, paymentMethod: 'bank_transfer', subcategory: 'Other income', notes: 'Owner marked non-taxable for this demo dataset.' });
+    // Indonesia — non-taxable sale (marked in sample data)
+    addTx('ID', { date: ago(52), type: 'income', description: 'Event space rental — marked non-taxable (sample)', total: 1500000, taxable: false, paymentMethod: 'bank_transfer', subcategory: 'Other income', notes: 'Owner marked non-taxable in this sample dataset.' });
 
     // Indonesia — credit sale & debt collection
     const idCredit = addTx('ID', { date: ago(18), type: 'income', description: 'Catering order — Bank Mandiri team (credit)', quantity: 30, unitPrice: 150000, total: 4500000, taxable: true, paymentMethod: 'credit', customer: 'Bank Mandiri team', subcategory: 'Wholesale' });
@@ -166,18 +166,18 @@
     // Indonesia — invoices
     addInvoice('ID', {
       id: 'INV-ID-001', country: 'ID', status: 'unpaid', date: ago(12), dueDate: ago(2),
-      customer: { name: 'PT Sinar Pagi', email: 'finance@sinarpagi.demo', phone: '+62 21 5550 0142', address: 'Jl. Jend. Sudirman, Jakarta' },
+      customer: { name: 'PT Sinar Pagi', email: 'finance@sinarpagi.example', phone: '+62 21 5550 0142', address: 'Jl. Jend. Sudirman, Jakarta' },
       items: [item('Catering package — 40 pax', 40, 75000)]
     });
     const invId2 = addInvoice('ID', {
       id: 'INV-ID-002', country: 'ID', status: 'paid', date: ago(6), dueDate: ago(1), paidDate: ago(4),
-      customer: { name: 'Warung Kopi Timur', email: 'hello@warungtimur.demo', phone: '+62 812 5550 0199', address: 'Jl. Timor, Bandung' },
+      customer: { name: 'Warung Kopi Timur', email: 'hello@warungtimur.example', phone: '+62 812 5550 0199', address: 'Jl. Timor, Bandung' },
       items: [item('Wholesale coffee beans — 5 kg', 5, 640000)]
     });
     addTx('ID', { date: invId2.paidDate, type: 'income', description: `Invoice ${invId2.number} — ${invId2.customer.name}`, quantity: 5, unitPrice: 640000, total: invId2.total, taxable: true, paymentMethod: 'bank_transfer', invoiceId: invId2.id, subcategory: 'Wholesale' });
     addInvoice('ID', {
       id: 'INV-ID-003', country: 'ID', status: 'unpaid', date: ago(1), dueDate: inDays(13),
-      customer: { name: 'CV Artha Digital', email: 'ops@arthadigital.demo', phone: '+62 22 5550 0110', address: 'Jl. Asia Afrika, Bandung' },
+      customer: { name: 'CV Artha Digital', email: 'ops@arthadigital.example', phone: '+62 22 5550 0110', address: 'Jl. Asia Afrika, Bandung' },
       items: [item('Office coffee subscription — monthly', 1, 2400000)]
     });
 
@@ -193,7 +193,7 @@
         taxable: true, paymentMethod: i % 3 === 0 ? 'bank_transfer' : i % 5 === 0 ? 'cash' : 'upi', subcategory: 'Retail sales'
       });
     }
-    addTx('IN', { date: ago(40), type: 'income', description: 'Sale of used display rack — marked non-taxable (demo)', total: 4000, taxable: false, paymentMethod: 'cash', subcategory: 'Other income' });
+    addTx('IN', { date: ago(40), type: 'income', description: 'Sale of used display rack — marked non-taxable (sample)', total: 4000, taxable: false, paymentMethod: 'cash', subcategory: 'Other income' });
 
     const inCredit1 = addTx('IN', { date: ago(15), type: 'income', description: 'Packaged snacks — Sharma Ji (udhar)', quantity: 20, unitPrice: 150, total: 3000, taxable: true, paymentMethod: 'credit', customer: 'Sharma Ji', subcategory: 'Wholesale' });
     const inCredit2 = addTx('IN', { date: ago(28), type: 'income', description: 'Wholesale snacks — Gupta General Store (udhar)', quantity: 25, unitPrice: 100, total: 2500, taxable: true, paymentMethod: 'credit', customer: 'Gupta General Store', subcategory: 'Wholesale' });
@@ -221,14 +221,14 @@
 
     addInvoice('IN', {
       id: 'INV-IN-001', country: 'IN', status: 'paid', date: ago(6), dueDate: ago(1), paidDate: ago(4),
-      customer: { name: 'Verma Stores', email: 'verma.stores@demo.in', phone: '+91 98100 55501', address: 'Lajpat Nagar, New Delhi' },
+      customer: { name: 'Verma Stores', email: 'verma.stores@example.com', phone: '+91 98100 55501', address: 'Lajpat Nagar, New Delhi' },
       items: [item('Festive snack hampers — 25 packs', 25, 240)], taxable: true
     });
     const invIn1 = invoices.find((i) => i.id === 'INV-IN-001');
     addTx('IN', { date: invIn1.paidDate, type: 'income', description: `Invoice ${invIn1.number} — ${invIn1.customer.name}`, quantity: 25, unitPrice: 240, total: invIn1.total, taxable: true, paymentMethod: 'upi', invoiceId: invIn1.id, subcategory: 'Wholesale' });
     addInvoice('IN', {
       id: 'INV-IN-002', country: 'IN', status: 'unpaid', date: ago(2), dueDate: inDays(7),
-      customer: { name: 'Metro Cafe', email: 'orders@metrocafe.demo', phone: '+91 98100 55502', address: 'Connaught Place, New Delhi' },
+      customer: { name: 'Metro Cafe', email: 'orders@metrocafe.example', phone: '+91 98100 55502', address: 'Connaught Place, New Delhi' },
       items: [item('Wholesale cookies — 12 packs', 12, 180)], taxable: true
     });
 
@@ -259,21 +259,21 @@
 
     addInvoice('US', {
       id: 'INV-US-001', country: 'US', status: 'paid', date: ago(27), dueDate: ago(13), paidDate: ago(25),
-      customer: { name: 'Pacific Foods LLC', email: 'purchasing@pacificfoods.demo', phone: '+1 (415) 555-0148', address: 'Oakland, CA, USA' },
+      customer: { name: 'Pacific Foods LLC', email: 'purchasing@pacificfoods.example', phone: '+1 (415) 555-0148', address: 'Oakland, CA, USA' },
       items: [item('Tempeh chips — 60 bags, FOB', 60, 8)], taxable: false
     });
     const invUs1 = invoices.find((i) => i.id === 'INV-US-001');
     addTx('US', { date: invUs1.paidDate, type: 'income', description: `Invoice ${invUs1.number} — ${invUs1.customer.name}`, quantity: 60, unitPrice: 8, total: invUs1.total, taxable: false, paymentMethod: 'bank_transfer', invoiceId: invUs1.id, subcategory: 'Export sales', incoterm: 'FOB' });
     addInvoice('US', {
       id: 'INV-US-002', country: 'US', status: 'unpaid', date: ago(1), dueDate: inDays(14),
-      customer: { name: 'Harbor Market', email: 'buying@harbormarket.demo', phone: '+1 (206) 555-0116', address: 'Seattle, WA, USA' },
+      customer: { name: 'Harbor Market', email: 'buying@harbormarket.example', phone: '+1 (206) 555-0116', address: 'Seattle, WA, USA' },
       items: [item('Tempeh chips — trial order, 40 bags', 40, 8.5)], taxable: false
     });
 
     const settings = {
       businessName: 'Kopi Senja Nusantara',
       ownerName: 'Ayu Prameswari',
-      email: 'ayu@kopisenja.demo',
+      email: 'ayu@kopisenja.example',
       taxRules: {
         ID: { rate: 0.005, allowance: 500000000 },
         IN: { rate: 0.01, allowance: 1500000 }
@@ -307,8 +307,8 @@
         accountant: {
           name: 'Raka Mahendra',
           firm: 'Mahendra & Rekan',
-          email: 'raka@mahendra.demo',
-          credential: 'Illustrative CA profile · DEMO'
+          email: 'raka@mahendra.example',
+          credential: 'Illustrative CA profile'
         }
       }
     };

@@ -29,10 +29,20 @@
   ];
   const BRAND_SVG = `<svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#10B981"/><path d="M10.5 8.5v15M10.5 16l8.2-7.5M10.5 16l9 7.5" stroke="#06241B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.4" cy="9.4" r="2.1" fill="#A7F3D0"/></svg>`;
 
+  const MORE_IDS = ['invoices', 'tax', 'accountant', 'settings'];
+  const MORE_DESC = {
+    invoices: 'Create and track customer invoices',
+    tax: 'Estimate tax and plan export costs',
+    accountant: 'View-only access for your accountant',
+    settings: 'Business details, tax rules and data'
+  };
+
   let state = null;
   let currentCleanup = null;
   let dropdownOpen = null;
   let heroHandle = null;
+  let moreSheetOpen = false;
+  let moreSheetPrevFocus = null;
 
   /* ------------------------------- Welcome hero ------------------------------ */
   function mountHero() {
@@ -91,17 +101,17 @@
     if (welcome) welcome.classList.add('is-hidden');
     if (app) app.classList.remove('is-hidden');
     document.body.classList.add('in-app');
-    dropdownOpen = null; closeDrawer();
+    dropdownOpen = null; closeDrawer(); closeMoreSheet(true);
     refreshChrome();
     renderView({ keepScroll: false });
     const c = KM.getCountry(state.app.activeCountry);
-    KM.UI.toast(`${state.settings.businessName} · ${c.name} workspace (${c.currency}). Sample books are pre-loaded for the demo.`, { type: 'info', title: 'Demo workspace ready' });
+    KM.UI.toast(`${state.settings.businessName} · ${c.name} workspace (${c.currency}). Sample books are ready to explore — you can reset them any time.`, { type: 'info', title: 'Workspace ready' });
   }
 
   function signOut() {
     if (currentCleanup) { try { currentCleanup(); } catch (_) { /* ignore */ } currentCleanup = null; }
     KM.UI.closeModal(true);
-    dropdownOpen = null; closeDrawer();
+    dropdownOpen = null; closeDrawer(); closeMoreSheet(true);
     state.app.entered = false;
     KM.Storage.save(state);
     const vr = $('#view-root'); if (vr) vr.innerHTML = '';
@@ -118,14 +128,14 @@
     KM.UI.closeModal(true);
     const fresh = KM.Storage.reset();
     state = KM.state = fresh;
-    dropdownOpen = null; closeDrawer();
+    dropdownOpen = null; closeDrawer(); closeMoreSheet(true);
     const welcome = $('#welcome-screen'); const app = $('#app');
     if (welcome) welcome.classList.add('is-hidden');
     if (app) app.classList.remove('is-hidden');
     document.body.classList.add('in-app'); document.body.classList.remove('drawer-open');
     refreshChrome();
     renderView({ keepScroll: false });
-    KM.UI.toast('Seed dataset restored — Indonesia workspace, default settings, and all invoices and pending items reset.', { type: 'success', title: 'Demo data reset' });
+    KM.UI.toast('Sample data restored — Indonesia workspace, default settings, and all invoices and pending items reset.', { type: 'success', title: 'Sample data restored' });
   }
 
   /* --------------------------------- Drawer ---------------------------------- */
@@ -184,8 +194,8 @@
       <nav class="sidebar-nav" aria-label="Primary navigation">${navHtml}</nav>
       <div class="sidebar-foot">
         <div class="sidebar-demo">
-          <span class="demo-tag"><span>DEMO</span>Prototype</span>
-          <p>Data stays in this browser. No server, bank feed or real AI is connected.</p>
+          <span class="demo-tag local-tag"><span>LOCAL</span>On this device</span>
+          <p>Your data stays in this browser. No server, bank feed or real AI is connected.</p>
         </div>
       </div>`;
     el.querySelectorAll('[data-nav]').forEach((b) => b.addEventListener('click', () => navigate(b.dataset.nav)));
@@ -242,9 +252,8 @@
     }).join('');
 
     el.innerHTML = `
-      <button type="button" class="icon-btn topbar-menu" id="mobile-menu-btn" aria-label="Open navigation" data-focus="mobile-menu">${KM.Icons.get('menu', 20)}</button>
       <div class="topbar-title">
-        <span class="topbar-eyebrow">${esc(state.settings.businessName)} · Demo workspace</span>
+        <span class="topbar-eyebrow">${esc(state.settings.businessName)} · ${esc(c.name)} workspace</span>
         <h1 id="topbar-page">${esc(meta.title)}</h1>
       </div>
       <div class="topbar-right">
@@ -255,7 +264,7 @@
             ${KM.Icons.get('chevron-down', 15, 'cs-chev')}
           </button>
           ${dropdownOpen === 'country' ? `<div class="dropdown-panel country-menu" role="listbox" aria-label="Country workspaces">
-            <div class="dp-head"><span class="dp-kicker">Country workspace</span><span class="dp-note">Each ledger keeps its own currency</span></div>
+            <div class="dp-head"><span class="dp-kicker">Country workspace</span><span class="dp-note">Each workspace keeps its own currency</span></div>
             <div class="dp-list">${countryItems}</div>
             <div class="dp-foot">${KM.Icons.get('info', 13)} Figures are never converted or mixed between countries.</div>
           </div>` : ''}
@@ -267,7 +276,7 @@
           ${dropdownOpen === 'notifications' ? `<div class="dropdown-panel notif-panel" role="menu" aria-label="Notifications">
             <div class="dp-head"><strong>Notifications</strong>${unread.length ? `<button type="button" class="link-btn" data-mark-all-read data-focus="mark-all">Mark all read</button>` : '<span class="dp-head-note">All caught up</span>'}</div>
             <div class="notif-list">${notifItems}</div>
-            <div class="dp-foot">${KM.Icons.get('info', 13)} Derived live from pending entries and invoices. Simulated demo alerts.</div>
+            <div class="dp-foot">${KM.Icons.get('info', 13)} Derived live from pending entries, invoices and date checks.</div>
           </div>` : ''}
         </div>
         <div class="dropdown dropdown-profile ${dropdownOpen === 'profile' ? 'is-open' : ''}">
@@ -279,21 +288,19 @@
           ${dropdownOpen === 'profile' ? `<div class="dropdown-panel profile-panel" role="menu" aria-label="Account menu">
             <div class="pp-head">
               <span class="avatar avatar-lg">${esc(KM.Format.initials(state.settings.ownerName))}</span>
-              <div><strong>${esc(state.settings.ownerName)}</strong><small>${esc(state.settings.email)}</small><em>Owner · demo workspace</em></div>
+              <div><strong>${esc(state.settings.ownerName)}</strong><small>${esc(state.settings.email)}</small><em>Owner · ${esc(c.name)} workspace</em></div>
             </div>
             <div class="dp-divider"></div>
-            <button type="button" class="dropdown-item" data-profile-action="accountant" role="menuitem" data-focus="profile-accountant">${KM.Icons.get('users', 17)}<span>Accountant portal</span><em class="di-tag">Demo</em></button>
+            <button type="button" class="dropdown-item" data-profile-action="accountant" role="menuitem" data-focus="profile-accountant">${KM.Icons.get('users', 17)}<span>Accountant portal</span><em class="di-tag">View only</em></button>
             <button type="button" class="dropdown-item" data-profile-action="settings" role="menuitem" data-focus="profile-settings">${KM.Icons.get('settings', 17)}<span>Settings</span></button>
             <div class="dp-divider"></div>
             <button type="button" class="dropdown-item" data-profile-action="signout" role="menuitem" data-focus="profile-signout">${KM.Icons.get('logout', 17)}<span>Return to welcome</span></button>
-            <button type="button" class="dropdown-item danger" data-profile-action="reset" role="menuitem" data-focus="profile-reset">${KM.Icons.get('refresh', 17)}<span>Reset demo data</span></button>
+            <button type="button" class="dropdown-item danger" data-profile-action="reset" role="menuitem" data-focus="profile-reset">${KM.Icons.get('refresh', 17)}<span>Reset sample data</span></button>
           </div>` : ''}
         </div>
       </div>`;
 
     /* Bind topbar controls */
-    const menuBtn = el.querySelector('#mobile-menu-btn');
-    if (menuBtn) menuBtn.addEventListener('click', openDrawer);
     el.querySelectorAll('[data-dropdown-toggle]').forEach((btn) => btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const name = btn.getAttribute('data-dropdown-toggle');
@@ -350,8 +357,8 @@
     if (action === 'reset') {
       dropdownOpen = null; renderTopbar();
       KM.UI.confirm({
-        title: 'Reset all demo data?', tone: 'danger', icon: 'refresh', confirmLabel: 'Reset demo data', cancelLabel: 'Keep my data',
-        message: `<p>This restores the original seed dataset for all three countries: transactions, invoices, settings, tax demo rules, cash-health thresholds and accountant access.</p><p class="confirm-warn">${KM.Icons.get('alert-triangle', 15)} Every transaction, invoice, setting change and pending item you created in this browser will be permanently removed.</p>`
+        title: 'Reset all data?', tone: 'danger', icon: 'refresh', confirmLabel: 'Reset data', cancelLabel: 'Keep my data',
+        message: `<p>This restores the original sample books for all three countries: transactions, invoices, settings, illustrative tax rules, cash-health thresholds and accountant access.</p><p class="confirm-warn">${KM.Icons.get('alert-triangle', 15)} Every transaction, invoice, setting change and pending item you created in this browser will be permanently removed.</p>`
       }).then((ok) => { if (ok) resetDemo(); });
     }
   }
@@ -388,12 +395,15 @@
   function refreshChrome() {
     renderSidebar();
     renderTopbar();
+    renderMobileNav();
+    if (moreSheetOpen) renderMoreSheet();
   }
 
   function navigate(view, opts) {
     opts = opts || {};
     if (!KM.Views[view]) view = 'dashboard';
     closeDrawer();
+    if (moreSheetOpen) closeMoreSheet(true);
     dropdownOpen = null;
     if (state.app.activeView === view && !opts.reload) {
       refreshChrome();
@@ -415,7 +425,7 @@
     const c = KM.getCountry(code);
     refreshChrome();
     renderView({ keepScroll: false });
-    KM.UI.toast(`Now viewing the ${c.name} workspace · ${c.currency}. Each country keeps a separate ledger in its own currency — nothing is converted or mixed.`, { type: 'info', title: 'Country workspace switched' });
+    KM.UI.toast(`Now viewing the ${c.name} workspace · ${c.currency}. Each country keeps separate records in its own currency — nothing is converted or mixed.`, { type: 'info', title: 'Country workspace switched' });
   }
 
   function refreshView(opts) {
@@ -426,6 +436,100 @@
 
   function openReviewModal(id, opts) {
     if (KM.Views.cashbook && KM.Views.cashbook.openReviewModal) KM.Views.cashbook.openReviewModal(id, Object.assign({ refresh: true }, opts || {}));
+  }
+
+  /* ------------------------------ Mobile navigation -------------------------- */
+  function renderMobileNav() {
+    const el = $('#mobile-nav'); if (!el) return;
+    const active = state.app.activeView;
+    const country = state.app.activeCountry;
+    const pending = KM.Transactions.getPending(state, country).length;
+    const overdue = KM.invoiceStats(state, country).overdueCount;
+    const moreActive = MORE_IDS.includes(active);
+    const moreBadge = overdue > 0 ? `<span class="mnav-dot mnav-dot-rose" aria-hidden="true"></span>` : '';
+    const entryBadge = pending > 0 ? `<span class="mnav-count" aria-label="${pending} pending">${pending > 9 ? '9+' : pending}</span>` : '';
+    el.innerHTML = `
+      <div class="mobile-nav-inner">
+        <button type="button" class="mnav-item ${active === 'dashboard' ? 'is-active' : ''}" data-mnav="dashboard" ${active === 'dashboard' ? 'aria-current="page"' : ''}>
+          <span class="mnav-ico">${KM.Icons.get('dashboard', 21)}</span><span class="mnav-label">Home</span>
+        </button>
+        <button type="button" class="mnav-item mnav-entry ${active === 'smart-entry' ? 'is-active' : ''}" data-mnav="smart-entry" ${active === 'smart-entry' ? 'aria-current="page"' : ''}>
+          <span class="mnav-entry-orb">${KM.Icons.get('sparkles', 22)}${entryBadge}</span><span class="mnav-label">Smart Entry</span>
+        </button>
+        <button type="button" class="mnav-item ${active === 'cashbook' ? 'is-active' : ''}" data-mnav="cashbook" ${active === 'cashbook' ? 'aria-current="page"' : ''}>
+          <span class="mnav-ico">${KM.Icons.get('book', 21)}</span><span class="mnav-label">Cashbook</span>
+        </button>
+        <button type="button" class="mnav-item ${moreActive || moreSheetOpen ? 'is-active' : ''}" data-mnav="more" aria-haspopup="dialog" aria-expanded="${moreSheetOpen}" aria-controls="more-sheet">
+          <span class="mnav-ico">${KM.Icons.get('grid', 21)}${moreBadge}</span><span class="mnav-label">More</span>
+        </button>
+      </div>`;
+    el.querySelectorAll('[data-mnav]').forEach((btn) => btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-mnav');
+      if (id === 'more') { openMoreSheet(); return; }
+      navigate(id);
+    }));
+  }
+
+  function renderMoreSheet() {
+    const root = $('#more-sheet-root'); if (!root) return;
+    if (!moreSheetOpen) { root.innerHTML = ''; return; }
+    const active = state.app.activeView;
+    const c = KM.getCountry(state.app.activeCountry);
+    const items = MORE_IDS.map((id) => {
+      const m = VIEW_META[id];
+      const isActive = active === id;
+      return `<button type="button" class="more-item ${isActive ? 'is-active' : ''}" data-more-nav="${id}" ${isActive ? 'aria-current="page"' : ''}>
+        <span class="more-ico">${KM.Icons.get(m.icon, 20)}</span>
+        <span class="more-copy"><strong>${esc(m.title)}</strong><small>${esc(MORE_DESC[id])}</small></span>
+        <span class="more-chev">${isActive ? KM.Icons.get('check', 17) : KM.Icons.get('chevron-right', 17)}</span>
+      </button>`;
+    }).join('');
+    root.innerHTML = `
+      <div class="more-sheet-backdrop" data-more-close></div>
+      <section id="more-sheet" class="more-sheet" role="dialog" aria-modal="true" aria-labelledby="more-sheet-title" tabindex="-1">
+        <span class="more-grab" aria-hidden="true"></span>
+        <div class="more-head">
+          <div><span class="more-kicker">${esc(state.settings.businessName)} · ${esc(c.currency)}</span><h2 id="more-sheet-title">More</h2></div>
+          <button type="button" class="icon-btn more-close" data-more-close aria-label="Close menu">${KM.Icons.get('x', 18)}</button>
+        </div>
+        <div class="more-list">${items}</div>
+        <div class="more-foot">${KM.Icons.get('lock', 13)}<span>Stored on this device. Country workspace: ${esc(c.name)} (${esc(c.currency)}).</span></div>
+      </section>`;
+    root.querySelectorAll('[data-more-close]').forEach((n) => n.addEventListener('click', () => closeMoreSheet()));
+    root.querySelectorAll('[data-more-nav]').forEach((btn) => btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-more-nav');
+      closeMoreSheet(true);
+      navigate(id);
+    }));
+  }
+
+  function openMoreSheet() {
+    if (moreSheetOpen) return;
+    moreSheetPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    moreSheetOpen = true;
+    closeDropdown();
+    renderMoreSheet();
+    renderMobileNav();
+    document.body.classList.add('sheet-open');
+    const sheet = $('#more-sheet');
+    if (sheet) { try { sheet.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+  }
+
+  function closeMoreSheet(immediate) {
+    const wasOpen = moreSheetOpen;
+    moreSheetOpen = false;
+    document.body.classList.remove('sheet-open');
+    renderMoreSheet();
+    if (!immediate) {
+      renderMobileNav();
+      if (wasOpen) {
+        const target = (moreSheetPrevFocus && document.contains(moreSheetPrevFocus))
+          ? moreSheetPrevFocus
+          : $('#mobile-nav [data-mnav="more"]');
+        if (target) { try { target.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+      }
+    }
+    moreSheetPrevFocus = null;
   }
 
   /* -------------------------------- Global init ------------------------------ */
@@ -441,7 +545,18 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && moreSheetOpen) {
+        const sheet = $('#more-sheet'); if (!sheet) return;
+        const focusables = $$('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', sheet)
+          .filter((n) => !n.disabled && n.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0]; const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet)) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        return;
+      }
       if (e.key !== 'Escape') return;
+      if (moreSheetOpen) { closeMoreSheet(); return; }
       if (dropdownOpen) {
         const was = dropdownOpen; dropdownOpen = null; renderTopbar();
         const map = { country: 'toggle-country', notifications: 'toggle-notifications', profile: 'toggle-profile' };
@@ -453,8 +568,30 @@
       if (app && app.classList.contains('sidebar-open')) closeDrawer();
     });
 
+    /* Hide the bottom navigation while an on-screen keyboard is open so it
+       never crowds or covers the field being typed in. */
+    const isEditable = (node) => {
+      if (!(node instanceof Element)) return false;
+      if (node.isContentEditable) return true;
+      const tag = node.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    };
+    const updateKeyboardState = () => {
+      if (window.innerWidth > 767) { document.body.classList.remove('kb-open'); return; }
+      const vv = window.visualViewport;
+      const shrunk = vv ? (window.innerHeight - vv.height > 150) : false;
+      const editing = isEditable(document.activeElement);
+      document.body.classList.toggle('kb-open', shrunk || editing);
+    };
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', updateKeyboardState);
+    window.addEventListener('resize', updateKeyboardState);
+    document.addEventListener('focusin', updateKeyboardState);
+    document.addEventListener('focusout', () => { setTimeout(updateKeyboardState, 60); });
+    updateKeyboardState();
+
     window.addEventListener('resize', () => {
       if (window.innerWidth > 1024) closeDrawer();
+      if (moreSheetOpen && window.innerWidth > 767) closeMoreSheet(true);
     });
 
     window.addEventListener('pagehide', () => {
@@ -487,7 +624,7 @@
     navigate, refresh: () => { refreshChrome(); renderView({ keepScroll: true }); }, refreshView, refreshChrome, setCountry,
     toast: (msg, opts) => KM.UI.toast(msg, opts), openReviewModal,
     openTransactionDetail: (id, opts) => KM.Views.cashbook.openDetailModal(id, opts),
-    signOut, resetDemo, getState: () => state, closeDropdown
+    signOut, resetDemo, getState: () => state, closeDropdown, openMoreSheet, closeMoreSheet
   };
 
   init();

@@ -36,7 +36,7 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- WELCOME / DEMO ACCESS -->
+  <!-- WELCOME -->
   <div id="welcome-screen" class="welcome" aria-label="Welcome to KasMate">
     <div class="welcome-bg" aria-hidden="true"></div>
     <div class="welcome-inner">
@@ -46,34 +46,34 @@
             <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#10B981"/><path d="M10.5 8.5v15M10.5 16l8.2-7.5M10.5 16l9 7.5" stroke="#06241B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.4" cy="9.4" r="2.1" fill="#A7F3D0"/></svg>
           </span>
           <span class="brand-word">KasMate</span>
-          <span class="welcome-edition">OpenVerse '26 · Campus Code</span>
+          <span class="welcome-edition">Smart books for small business</span>
         </div>
 
         <div class="welcome-hero">
           <p class="eyebrow eyebrow-dark"><span class="eyebrow-dot"></span>All-in-one business finance</p>
           <h1>Finance,<br /><span>simplified.</span></h1>
-          <p class="welcome-lead">Describe a sale in plain language. KasMate structures it, checks it with you, and keeps every tax estimate explainable.</p>
+          <p class="welcome-lead">Describe a sale in your own words. KasMate fills in the details, checks them with you, and keeps every tax estimate easy to follow.</p>
         </div>
 
         <ul class="welcome-principles" aria-label="Product principles">
-          <li><span class="principle-ico" data-icon="message"></span><div><strong>Smart reading</strong><small>Casual input, structured records</small></div></li>
-          <li><span class="principle-ico" data-icon="calculator"></span><div><strong>Fixed rules</strong><small>Deterministic calculations only</small></div></li>
+          <li><span class="principle-ico" data-icon="message"></span><div><strong>Smart reading</strong><small>Everyday input, tidy records</small></div></li>
+          <li><span class="principle-ico" data-icon="calculator"></span><div><strong>Clear rules</strong><small>Simple, explainable calculations</small></div></li>
           <li><span class="principle-ico" data-icon="shield"></span><div><strong>Audit cards</strong><small>Every estimate, fully traceable</small></div></li>
         </ul>
 
         <div class="welcome-access" id="welcome-access">
           <div class="welcome-access-head">
             <div>
-              <span class="demo-pill">INTERACTIVE PROTOTYPE</span>
-              <h2>Step into the demo workspace</h2>
+              <span class="demo-pill">PRIVATE &amp; LOCAL</span>
+              <h2>Set up your workspace</h2>
             </div>
             <span class="welcome-lock" data-icon="lock"></span>
           </div>
-          <p class="welcome-access-note">No account or password needed. Your data stays in this browser's local storage. Demo access is simulated — there is no real authentication.</p>
+          <p class="welcome-access-note">No account or password needed. Everything is stored privately in this browser, on this device.</p>
           <div class="welcome-fields">
             <label class="welcome-field">
               <span>Business</span>
-              <select id="welcome-business" aria-label="Demo business"></select>
+              <select id="welcome-business" aria-label="Business"></select>
             </label>
             <label class="welcome-field">
               <span>Starting country</span>
@@ -85,12 +85,12 @@
             </label>
           </div>
           <button type="button" id="welcome-enter" class="btn btn-primary btn-lg btn-block">
-            <span>Enter demo workspace</span>
+            <span>Open workspace</span>
             <span data-icon="arrow-right"></span>
           </button>
           <div class="welcome-meta">
             <span><span data-icon="check"></span> 3 markets ready</span>
-            <span><span data-icon="check"></span> Local-only data</span>
+            <span><span data-icon="check"></span> Stored on this device</span>
             <span><span data-icon="check"></span> No sign-up</span>
           </div>
         </div>
@@ -106,13 +106,13 @@
           <div><small>SMART ENTRY</small><strong>“Sold 15 iced coffees @20k cash”</strong><span>→ Sales · 15 × Rp 20,000 = Rp 300,000</span></div>
         </div>
         <div class="hero-chip hero-chip-bottom">
-          <div class="chip-ring"><span>DEMO</span></div>
+          <div class="chip-ring"><span>LOCAL</span></div>
           <div><small>AUDIT CARD</small><strong>Rule-based estimate</strong><span>Inputs · rule · formula · result</span></div>
           <span class="chip-badge">Traceable</span>
         </div>
         <div class="hero-stage-caption">
           <span class="dot-pulse"></span>
-          <span>Built for MSMEs, growing businesses &amp; accountants</span>
+          <span>Built for small businesses, growing teams &amp; accountants</span>
         </div>
       </section>
     </div>
@@ -130,6 +130,8 @@
       <header id="topbar" class="topbar"></header>
       <main id="view-root" class="view-root" tabindex="-1"></main>
     </div>
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Primary mobile navigation"></nav>
+    <div id="more-sheet-root"></div>
   </div>
 
   <div id="modal-root"></div>

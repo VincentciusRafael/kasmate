@@ -49,7 +49,7 @@
       <div class="form-banner info">${icon('receipt', 17)}<div><strong>${esc(c.name)} workspace · ${esc(c.currency)}</strong><p>Invoice currency follows the active country workspace. When marked paid, the invoice posts exactly one confirmed Sales entry to this workspace's cashbook.</p></div></div>
       <div class="form-grid form-grid-3">
         <label class="field span-3"><span>Customer / business name <em>*</em></span><input type="text" id="inv-customer" maxlength="120" placeholder="e.g. PT Sinar Pagi" data-autofocus autocomplete="off" /></label>
-        <label class="field"><span>Email (optional)</span><input type="email" id="inv-email" maxlength="120" placeholder="billing@customer.demo" autocomplete="off" /></label>
+        <label class="field"><span>Email (optional)</span><input type="email" id="inv-email" maxlength="120" placeholder="billing@customer.example" autocomplete="off" /></label>
         <label class="field"><span>Phone (optional)</span><input type="text" id="inv-phone" maxlength="60" placeholder="+62 …" autocomplete="off" /></label>
         <label class="field"><span>Invoice number (optional)</span><input type="text" id="inv-number" maxlength="40" placeholder="Auto: ${esc(previewNumber)}" autocomplete="off" /></label>
         <label class="field"><span>Address (optional)</span><input type="text" id="inv-address" maxlength="220" placeholder="Street, city" autocomplete="off" /></label>
@@ -63,7 +63,7 @@
         <div class="items-total"><span>Invoice total</span><strong class="num" id="inv-total">${money(0, country)}</strong></div>
       </div>
       <div class="form-grid form-grid-3">
-        ${country !== 'US' ? `<div class="field span-3"><label class="check-field"><input type="checkbox" id="inv-taxable" checked /><span><strong>Taxable sale</strong><small>When paid, the cashbook entry is marked taxable under the configured DEMO tax rule. Uncheck if this invoice is exempt.</small></span></label></div>` : `<div class="field span-3"><div class="form-banner neutral compact">${icon('info', 16)}<div><strong>US Export invoice</strong><p>Recorded as non-taxable export revenue. US mode does not model income tax.</p></div></div></div>`}
+        ${country !== 'US' ? `<div class="field span-3"><label class="check-field"><input type="checkbox" id="inv-taxable" checked /><span><strong>Taxable sale</strong><small>When paid, the cashbook entry is marked taxable under the configured illustrative tax rule. Uncheck if this invoice is exempt.</small></span></label></div>` : `<div class="field span-3"><div class="form-banner neutral compact">${icon('info', 16)}<div><strong>US Export invoice</strong><p>Recorded as non-taxable export revenue. US mode does not model income tax.</p></div></div></div>`}
         <label class="field span-3"><span>Notes (optional)</span><textarea id="inv-notes" rows="2" maxlength="500" placeholder="Payment terms, delivery details, PO reference…"></textarea></label>
       </div>
       <p class="form-error" id="inv-error" hidden></p>
@@ -225,7 +225,7 @@
       } catch (e) { KM.UI.toast(e.message || 'Could not update this invoice.', { type: 'error' }); }
       return;
     }
-    const taxNote = inv.country === 'US' ? 'US Export revenue is recorded as non-taxable; US income tax is not modelled.' : inv.taxable ? 'The linked sale is marked taxable under the DEMO tax configuration.' : 'This invoice is marked non-taxable, so the sale will be excluded from taxable sales.';
+    const taxNote = inv.country === 'US' ? 'US Export revenue is recorded as non-taxable; US income tax is not modelled.' : inv.taxable ? 'The linked sale is marked taxable under the illustrative tax setting.' : 'This invoice is marked non-taxable, so the sale will be excluded from taxable sales.';
     const ok = await KM.UI.confirm({
       title: 'Mark invoice as paid?', tone: 'primary', icon: 'check-circle', confirmLabel: 'Mark paid & record sale', cancelLabel: 'Not yet',
       message: `<p><strong>${esc(inv.number)}</strong> · ${esc(inv.customer.name)} · <strong>${money(inv.total, inv.country)}</strong></p>
@@ -342,7 +342,7 @@
           <article class="stat-card"><span class="stat-ico tone-amber">${icon('clock', 18)}</span><div><small>Outstanding · unpaid</small><strong class="num">${money(stats.unpaidTotal, country)}</strong><span>${stats.unpaidCount} awaiting payment · excluded from revenue</span></div></article>
           <article class="stat-card ${stats.overdueCount ? 'is-alert' : ''}"><span class="stat-ico tone-rose">${icon('alert-triangle', 18)}</span><div><small>Overdue</small><strong class="num">${money(stats.overdueTotal, country)}</strong><span>${stats.overdueCount} past due date</span></div></article>
         </section>
-        <section class="card inv-card enter-up">
+        <section class="card inv-card reveal-scroll">
           <div class="card-head inv-head">
             <div><h2 class="card-title">Invoices</h2><p class="card-sub" id="inv-sub">${esc(c.name)} · ${esc(c.currency)} · newest first</p></div>
             <div class="segmented" role="group" aria-label="Filter invoices">

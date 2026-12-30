@@ -17,7 +17,7 @@
   }
 
   function kpiCard(o) {
-    return `<article class="card kpi-card enter-up ${o.className || ''}">
+    return `<article class="card kpi-card enter-up spotlight-card ${o.className || ''}" data-spotlight>
       <div class="kpi-top">
         <span class="kpi-icon tone-${o.tone}">${U().icon(o.icon, 19)}</span>
         <span class="kpi-label">${U().esc(o.label)}</span>
@@ -46,11 +46,11 @@
       list.push({ tone: 'blue', icon: 'truck', title: 'Export mode uses landed-cost planning', text: 'No income tax is modelled in US Export mode. Use the Tax Estimator to model goods, freight, duty and destination costs.' });
     } else {
       const est = sum.taxEstimate;
-      if (est.estimatedTax > 0) list.push({ tone: 'emerald', icon: 'calculator', title: `Set aside ${F().money(est.estimatedTax, country)} for tax`, text: `Tax pocket target under ${est.rule.name} ${est.rule.version} (unverified DEMO rule) for ${sum.periodLabel.toLowerCase()}. Open the Audit Card to see every step.` });
-      else list.push({ tone: 'emerald', icon: 'calculator', title: 'Demo allowance covers this period', text: `Taxable revenue of ${F().money(est.inputs.taxableRevenue, country)} is within the illustrative allowance. ${F().money(est.inputs.remainingThreshold, country)} of allowance remains under DEMO-1.0.` });
+      if (est.estimatedTax > 0) list.push({ tone: 'emerald', icon: 'calculator', title: `Set aside ${F().money(est.estimatedTax, country)} for tax`, text: `Tax pocket target for ${sum.periodLabel.toLowerCase()} uses ${est.rule.name}. The rule is illustrative and unverified — open the Audit Card to see every step.` });
+      else list.push({ tone: 'emerald', icon: 'calculator', title: 'Illustrative allowance covers this period', text: `Taxable revenue of ${F().money(est.inputs.taxableRevenue, country)} is within the illustrative allowance. ${F().money(est.inputs.remainingThreshold, country)} of allowance remains before the illustrative rule sets aside any tax.` });
     }
     if (sum.pendingCount > 0) {
-      list.push({ tone: 'amber', icon: 'shield-alert', title: `${sum.pendingCount} item${sum.pendingCount === 1 ? '' : 's'} awaiting confirmation`, text: 'Items needing safety confirmation are kept outside every financial summary until you approve them.' });
+      list.push({ tone: 'amber', icon: 'shield-alert', title: `${sum.pendingCount} item${sum.pendingCount === 1 ? '' : 's'} awaiting confirmation`, text: 'Items waiting for your confirmation are kept outside every financial summary until you approve them.' });
     }
     return list.slice(0, 4);
   }
@@ -91,7 +91,7 @@
       const pendingBanner = pending.length ? `<div class="pending-banner enter-up" role="status">
         <span class="pending-ico">${U().icon('shield-alert', 20)}</span>
         <div class="pending-copy">
-          <strong>${pending.length} transaction${pending.length > 1 ? 's' : ''} waiting for safety confirmation</strong>
+          <strong>${pending.length} transaction${pending.length > 1 ? 's' : ''} waiting for your confirmation</strong>
           <span>${U().esc(pending[0].description)} · ${F().money(pending[0].total, country)} — excluded from all summaries until confirmed.</span>
         </div>
         <button type="button" class="btn btn-sm btn-amber" data-action="review-first">Review now ${U().icon('arrow-right', 15)}</button>
@@ -107,7 +107,7 @@
         ${U().pageHead({
           eyebrow: `${c.workspaceLabel} · ${todayLong()}`,
           title: `${greeting()}, ${U().esc(ownerFirst)}`,
-          subtitle: `Here is how <strong>${U().esc(state.settings.businessName)}</strong> is performing in ${U().esc(c.name)}. All figures come from confirmed records in your local cashbook.`,
+          subtitle: `Here is how <strong>${U().esc(state.settings.businessName)}</strong> is performing in ${U().esc(c.name)}. All figures come from confirmed records in your cashbook on this device.`,
           actions: `<label class="select-wrap" aria-label="Summary period"><span class="select-label">Period</span><select id="dash-period" class="select select-compact">${periodOptions}</select></label>
             <button type="button" class="btn btn-primary" data-action="quick-entry">${U().icon('sparkles', 17)}<span>Smart Entry</span></button>`
         })}
@@ -137,7 +137,7 @@
         </section>
 
         <section class="dash-grid">
-          <article class="card cash-health-card span-5 enter-up state-${health.level}" id="cash-health-card">
+          <article class="card cash-health-card span-5 reveal-scroll spotlight-card state-${health.level}" id="cash-health-card" data-spotlight>
             <div class="card-head">
               <div><h2 class="card-title">Cash health</h2><p class="card-sub">Computed from real cash, runway and margin.</p></div>
               <span class="status-pill tone-${health.level}"><span class="status-dot"></span>${U().esc(health.label)}</span>
@@ -159,12 +159,12 @@
               <div class="health-details-body">
                 <p><strong>Runway</strong> = available cash ÷ average monthly business expenses over the last 90 days (90-day expenses ÷ 3).</p>
                 <p><strong>State thresholds:</strong> Critical if cash ≤ 0, runway &lt; ${health.thresholds.cautionRunwayMonths.toFixed(1)} months, or margin &lt; 0%; Caution if runway &lt; ${health.thresholds.safeRunwayMonths.toFixed(1)} months or net margin &lt; ${health.thresholds.safeNetMarginPct}%; otherwise Safe. Net margin uses the selected period (${U().esc(sum.periodLabel.toLowerCase())}).</p>
-                <p>Owner deposits, withdrawals, credit sales and debt collections are handled explicitly — they never masquerade as revenue or expenses. Thresholds are configurable in Settings.</p>
+                <p>Owner deposits, withdrawals, credit sales and debt collections are handled separately — they are never counted as revenue or expenses. Thresholds are configurable in Settings.</p>
               </div>
             </details>
           </article>
 
-          <article class="card chart-card span-7 enter-up">
+          <article class="card chart-card span-7 reveal-scroll">
             <div class="card-head chart-head">
               <div><h2 class="card-title">Revenue, expenses &amp; net profit</h2><p class="card-sub" id="chart-sub">Confirmed transactions only · ${state.prefs.chartView === 'weekly' ? 'last 8 weeks' : 'last 6 months'}.</p></div>
               <div class="chart-controls">
@@ -183,7 +183,7 @@
             <p class="chart-note">${U().icon('info', 14)} Owner deposits, personal withdrawals, debt collections and pending items are excluded from revenue.</p>
           </article>
 
-          <section class="card recent-card span-7 enter-up">
+          <section class="card recent-card span-7 reveal-scroll">
             <div class="card-head">
               <div><h2 class="card-title">Recent transactions</h2><p class="card-sub">${U().esc(c.name)} cashbook · latest activity first</p></div>
               <button type="button" class="btn btn-ghost btn-sm" data-action="go-cashbook">View all ${U().icon('arrow-right', 15)}</button>
@@ -192,18 +192,18 @@
           </section>
 
           <div class="dash-side span-5">
-            <section class="card quick-card enter-up">
+            <section class="card quick-card reveal-scroll">
               <div class="card-head"><div><h2 class="card-title">Quick actions</h2><p class="card-sub">Keep the books moving.</p></div></div>
               <div class="quick-grid">
-                <button type="button" class="quick-action quick-primary" data-action="quick-entry"><span class="qa-ico">${U().icon('sparkles', 18)}</span><span><strong>Describe a transaction</strong><small>Smart Entry · natural language</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
-                <button type="button" class="quick-action" data-action="quick-add"><span class="qa-ico tone-slate">${U().icon('plus', 18)}</span><span><strong>Add manually</strong><small>Structured cashbook form</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
-                <button type="button" class="quick-action" data-action="quick-invoice"><span class="qa-ico tone-blue">${U().icon('receipt', 18)}</span><span><strong>Create invoice</strong><small>Paid invoices post to cashbook</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
-                <button type="button" class="quick-action" data-action="quick-tax"><span class="qa-ico tone-emerald">${U().icon('calculator', 18)}</span><span><strong>Tax estimator</strong><small>${country === 'US' ? 'Export landed cost' : 'View estimate & audit card'}</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
+                <button type="button" class="quick-action quick-primary" data-action="quick-entry" data-spotlight><span class="qa-ico">${U().icon('sparkles', 18)}</span><span><strong>Describe a transaction</strong><small>Smart Entry · in your own words</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
+                <button type="button" class="quick-action" data-action="quick-add" data-spotlight><span class="qa-ico tone-slate">${U().icon('plus', 18)}</span><span><strong>Add manually</strong><small>Simple cashbook form</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
+                <button type="button" class="quick-action" data-action="quick-invoice" data-spotlight><span class="qa-ico tone-blue">${U().icon('receipt', 18)}</span><span><strong>Create invoice</strong><small>Paid invoices post to cashbook</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
+                <button type="button" class="quick-action" data-action="quick-tax" data-spotlight><span class="qa-ico tone-emerald">${U().icon('calculator', 18)}</span><span><strong>Tax estimator</strong><small>${country === 'US' ? 'Export landed cost' : 'View estimate & Audit Card'}</small></span>${U().icon('arrow-up-right', 16, 'qa-arrow')}</button>
               </div>
             </section>
 
-            <section class="card insights-card enter-up">
-              <div class="card-head"><div><h2 class="card-title">Financial insights</h2><p class="card-sub">Derived from your ledger — no generic advice.</p></div>${U().demoBadge('Rule-based')}</div>
+            <section class="card insights-card reveal-scroll spotlight-card" data-spotlight>
+              <div class="card-head"><div><h2 class="card-title">Financial insights</h2><p class="card-sub">Based on your books — no generic advice.</p></div><span class="badge badge-slate">${U().icon('info', 12)} Rule-based</span></div>
               <ul class="insight-list">
                 ${insights.map((ins) => `<li class="insight-item">
                   <span class="insight-ico tone-${ins.tone}">${U().icon(ins.icon, 17)}</span>

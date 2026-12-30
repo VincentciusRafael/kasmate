@@ -127,9 +127,15 @@
   function findAmounts(line) {
     const masked = maskNonMoney(line);
     const out = [];
+    // Detect OCR-split thousand groups like "Rp25 000" or "Rp6 600" without
+    // altering the original line string.
+    const normalizedForMoney = masked.replace(
+      new RegExp('(' + CURRENCY_PREFIX + '\\s*)(\\d{1,3})\\s+(\\d{3})(?!\\d)', 'gi'),
+      (m, pre, a, b) => `${pre}${a}.${b}`
+    );
     const re = new RegExp(MONEY_RE.source, 'gi');
     let m;
-    while ((m = re.exec(masked)) !== null) {
+    while ((m = re.exec(normalizedForMoney)) !== null) {
       const value = parseMoney(m[1], m[2]);
       if (value === null || !Number.isFinite(value) || value <= 0) continue;
       const prefixEnd = Math.max(0, m[0].length - m[1].length - (m[2] ? m[2].length : 0));
@@ -297,7 +303,7 @@
       return {
         value: name, raw: line, lineIndex: i,
         status: i < 4 ? 'ok' : 'verify',
-        note: i < 4 ? 'Taken from the top of the document.' : 'Taken from the document header — verify this is the merchant/supplier.'
+        note: i < 4 ? 'Taken from the top of the document.' : 'Taken from the top of the receipt — please check this is the merchant/supplier.'
       };
     }
     return { value: null, raw: null, lineIndex: null, status: 'missing', note: 'No merchant or supplier name could be identified.' };
@@ -439,7 +445,12 @@
         // "Iced Coffee Latte Rp20,000" — single printed amount is the line total.
         unitPrice = a.value;
         lineTotal = a.value;
-        if (!qtyMarker) note = 'Quantity assumed to be 1.';
+        if (a.isSmallInt && a.value <= 99) {
+          consistent = false;
+          note = `Suspicious unformatted price (${a.value}) — verify this is not a quantity column or a cut-off amount read from the image.`;
+        } else if (!qtyMarker) {
+          note = 'Quantity assumed to be 1.';
+        }
       }
     } else {
       const a = amounts[0];
@@ -528,7 +539,7 @@
           name, quantity: 1, unitPrice: amts[0].value, lineTotal: amts[0].value,
           raw: `${nameLine} / ${amtLine}`, lineIndex: i,
           explicitQty: false, consistent: true, currency: amts[0].currency,
-          status: 'verify', note: 'Item name and price appeared on separate lines — verify the pairing.'
+          status: 'verify', note: 'Item name and price appeared on separate lines — please check the pairing.'
         }));
         i += 1;
       }
@@ -559,7 +570,7 @@
     if (/\budhar\b|\budhaar\b|\bon\s+credit\b|\btempo\b|\bkredit\b|\bpay\s+later\b|\bnet\s*30\b/.test(lower)) {
       return { value: 'credit', status: 'verify', note: '“Credit” was read on the document — confirm whether this was a card payment or an unpaid credit sale.', raw: (lower.match(/\b(udhar|on credit|tempo|kredit|pay later)\b/) || [])[0] };
     }
-    return { value: null, status: 'verify', note: 'Payment method was not visible on the document — the workspace default will be assumed.', raw: null };
+    return { value: null, status: 'verify', note: 'Payment method was not visible on the receipt — the workspace default will be used.', raw: null };
   }
 
   function extractSummary(cleanText, country) {
@@ -724,6 +735,60 @@
     return { type: best, status: 'candidate', candidate: true, needsUserChoice: false, reason, evidence, scores };
   }
 
+  /* -------------------------- Anomaly detection ----------------------------- */
+  function medianOf(nums) {
+    if (!nums.length) return null;
+    const s = nums.slice().sort((a, b) => a - b);
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  }
+
+  /* Flag suspicious OCR values (e.g. price Rp1 next to Rp20.000 & Rp15.000 on
+   * a Rp60.000 subtotal) WITHOUT modifying any extracted financial value. */
+  function detectAnomalies(items, subtotal, itemLineSum) {
+    const anomalies = [];
+    if (!items || !items.length) return anomalies;
+    const mismatchDiff = (subtotal !== null && itemLineSum !== null && !approx(itemLineSum, subtotal))
+      ? round2(subtotal - itemLineSum)
+      : null;
+
+    items.forEach((it, idx) => {
+      const price = Number(it.unitPrice);
+      const lineTotal = Number(it.lineTotal);
+      const qty = Number(it.quantity) || 1;
+      const peers = items.filter((_, j) => j !== idx).map((p) => Number(p.unitPrice)).filter((v) => Number.isFinite(v) && v > 0);
+      const peerMedian = medianOf(peers);
+      const isOutlier = (peerMedian !== null && peerMedian >= 1000 && price > 0 && price <= peerMedian * 0.05) ||
+        (items.length === 1 && subtotal !== null && subtotal >= 1000 && price > 0 && price < 100);
+      const isTinyUnformatted = it._meta && !it._meta.consistent && price <= 99;
+      if (!isOutlier && !isTinyUnformatted) return;
+
+      const expectedAround = (mismatchDiff !== null && mismatchDiff > 0) ? round2(lineTotal + mismatchDiff) : null;
+      const expectedUnit = expectedAround !== null && qty > 0 ? round2(expectedAround / qty) : null;
+      const msg = expectedAround !== null
+        ? `Possible misread price for “${it.name}”: found ${price} (line total ${lineTotal}), expected around ${expectedUnit} based on subtotal ${subtotal}. Please review this field.`
+        : `Possible misread price for “${it.name}”: found ${price} is unusually small compared to other items. Please review this field.`;
+      anomalies.push({
+        code: 'ocr_price_outlier',
+        field: `item_${idx}`,
+        itemName: it.name,
+        detectedPrice: price,
+        detectedLineTotal: lineTotal,
+        expectedAround: expectedUnit,
+        expectedLineTotal: expectedAround,
+        severity: 'error',
+        message: msg
+      });
+      if (it._meta) {
+        it._meta.status = 'verify';
+        it._meta.anomaly = true;
+        it._meta.expectedAround = expectedUnit;
+        it._meta.note = msg;
+      }
+    });
+    return anomalies;
+  }
+
   /* ---------------------------- Arithmetic validation ----------------------- */
   function validate(receipt, overrides) {
     const o = overrides || {};
@@ -737,6 +802,7 @@
     const total = o.total !== undefined ? o.total : (receipt.total ? receipt.total.value : null);
     const discrepancies = [];
     const expectedTotal = subtotal !== null ? round2(subtotal - (discount || 0) + (tax || 0)) : (itemLineSum !== null ? round2(itemLineSum - (discount || 0) + (tax || 0)) : null);
+    const anomalies = detectAnomalies(items, subtotal, itemLineSum);
 
     items.forEach((it, idx) => {
       if (it.lineTotal !== null && !approx(Number(it.quantity) * Number(it.unitPrice), it.lineTotal)) {
@@ -745,6 +811,11 @@
           message: `“${it.name}”: ${it.quantity} × ${it.unitPrice} does not equal the printed line total ${it.lineTotal}.`
         });
       }
+    });
+    anomalies.forEach((a) => {
+      discrepancies.push({
+        code: a.code, field: a.field, severity: 'error', message: a.message
+      });
     });
     if (subtotal !== null && itemLineSum !== null && !approx(itemLineSum, subtotal)) {
       discrepancies.push({
@@ -766,6 +837,7 @@
       itemLineSum, subtotal, discount: discount || 0, tax: tax || 0, total, expectedTotal,
       taxIncludedInTotal,
       taxCountedTwice: false,
+      anomalies,
       discrepancies
     };
   }
@@ -821,12 +893,12 @@
       let final = status;
       if (final === 'ok' && s.low.length) {
         final = 'verify';
-        note = note ? `${note} Low-confidence OCR tokens: ${s.low.join(', ')}.` : `Low-confidence OCR tokens: ${s.low.join(', ')}.`;
+        note = note ? `${note} Unclear text near: ${s.low.join(', ')}.` : `Unclear text near: ${s.low.join(', ')}.`;
         lowTokens.push(...s.low);
       }
       if (final === 'ok' && overall !== null && overall < LOW_UNLABELLED_CONFIDENCE && !hasWordData) {
         final = 'verify';
-        note = note ? `${note} Overall OCR confidence is ${Math.round(overall)}%.` : `Overall OCR confidence is ${Math.round(overall)}%; verify this field.`;
+        note = note ? `${note} Reading accuracy is ${Math.round(overall)}%.` : `Reading accuracy is ${Math.round(overall)}%; please check this field.`;
       }
       fields[field] = { status: final, note: note || '', minWordConfidence: s.min };
       if (final === 'verify' || final === 'missing') uncertainFields.push(field);
@@ -850,7 +922,7 @@
       if (hasWordData && Object.values(fc).some((s) => s.low.length)) {
         it._meta.status = 'verify';
         const lowList = Object.values(fc).reduce((all, s) => all.concat(s.low), []);
-        if (!it._meta.note) it._meta.note = `Low-confidence OCR tokens: ${lowList.join(', ')}.`;
+        if (!it._meta.note) it._meta.note = `Unclear text near: ${lowList.join(', ')}.`;
       }
     });
     const itemStatus = !items.length ? 'missing'
@@ -866,19 +938,19 @@
     const sub = receipt.subtotal;
     const hasLineItems = items.length > 0;
     const subStatus = sub ? sub.status || 'ok' : (hasLineItems ? 'verify' : 'n/a');
-    setField('subtotal', subStatus, sub ? '' : 'No subtotal line recognised — verify the itemised total.', sub ? `${sub.raw} ${sub.line}` : '');
+    setField('subtotal', subStatus, sub ? '' : 'No subtotal line was found — please check the itemised total.', sub ? `${sub.raw} ${sub.line}` : '');
     setField('discount', receipt.discount !== null && receipt.discount !== undefined ? 'ok' : 'n/a', '',
       (receipt.discountLines || []).map((x) => x.raw).join(' '));
     const taxExpected = receipt.validation && receipt.validation.discrepancies.some((d) => d.code === 'total_arithmetic');
     setField('tax', receipt.tax !== null && receipt.tax !== undefined ? 'ok' : (taxExpected ? 'verify' : 'n/a'),
-      receipt.taxes && receipt.taxes.length ? '' : (taxExpected ? 'A tax or discount adjustment may be missing.' : 'No separate tax line recognised.'),
+      receipt.taxes && receipt.taxes.length ? '' : (taxExpected ? 'A tax or discount adjustment may be missing.' : 'No separate tax line was found.'),
       (receipt.taxes || []).map((x) => `${x.raw} ${x.line}`).join(' '));
     const tot = receipt.total || {};
     setField('total', tot.value !== null && tot.value !== undefined ? (tot.status || 'ok') : 'missing', tot.note || '',
       tot.line ? `${tot.line.raw} ${tot.line.line}` : '');
 
     const curr = receipt.currencies && receipt.currencies.length ? 'ok' : 'verify';
-    setField('currency', curr, curr === 'verify' ? 'No currency symbol or code was recognised.' : '', receipt.currencies && receipt.currencies.join(' '));
+    setField('currency', curr, curr === 'verify' ? 'No currency symbol or code was found.' : '', receipt.currencies && receipt.currencies.join(' '));
     const pay = receipt.payment || {};
     setField('payment', pay.value ? pay.status || 'ok' : 'verify', pay.note || '', pay.raw || (pay.line || ''));
     const cls = receipt.classification || {};
@@ -889,7 +961,7 @@
       Object.keys(fields).forEach((f) => {
         if (fields[f].status === 'ok') {
           fields[f].status = 'verify';
-          fields[f].note = `Overall OCR confidence is ${Math.round(overall)}% — review this field.`;
+          fields[f].note = `Reading accuracy is ${Math.round(overall)}% — please check this field.`;
           if (!uncertainFields.includes(f)) uncertainFields.push(f);
         }
       });
@@ -926,6 +998,37 @@
     receipt.validation = validate(receipt);
     receipt.confidence = assessConfidence(receipt, opts.ocrMeta || {});
     receipt.fields = Object.fromEntries(Object.entries(receipt.confidence.fields).map(([k, v]) => [k, v.status]));
+    if (opts.debug || KM.DEBUG_OCR) {
+      const trace = {
+        rawText: String(text || ''),
+        normalizedText: cleanText,
+        lines: cleanText.split('\n').map((line, lineIndex) => {
+          const amounts = findAmounts(line);
+          return {
+            lineIndex,
+            raw: line,
+            masked: maskNonMoney(line),
+            classification: classifyLine(line, amounts),
+            tokens: amounts.map((a) => ({ raw: a.raw, value: a.value, currency: a.currency, hasCurrency: a.hasCurrency, hasSeparator: a.hasSeparator, isSmallInt: a.isSmallInt }))
+          };
+        }),
+        items: items.map((it) => ({
+          name: it.name, quantity: it.quantity, unitPrice: it.unitPrice, lineTotal: it.lineTotal,
+          status: it._meta && it._meta.status, anomaly: Boolean(it._meta && it._meta.anomaly),
+          expectedAround: it._meta && it._meta.expectedAround
+        })),
+        subtotal: receipt.subtotal ? receipt.subtotal.value : null,
+        tax: receipt.tax,
+        discount: receipt.discount,
+        total: receipt.total ? receipt.total.value : null,
+        anomalies: receipt.validation.anomalies,
+        validationOk: receipt.validation.ok
+      };
+      Object.defineProperty(receipt, 'debugTrace', { value: trace, enumerable: false, configurable: true });
+      if (opts.debugLog !== false && typeof console !== 'undefined' && console.debug) {
+        console.debug('[KasMate OCR Trace]', trace);
+      }
+    }
     return receipt;
   }
 

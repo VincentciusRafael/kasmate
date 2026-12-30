@@ -18,7 +18,7 @@
   function buildAuditText(est, state) {
     const c = KM.getCountry(est.country);
     const lines = [];
-    lines.push('KASMATE — DEMO AUDIT CARD');
+    lines.push('KASMATE — AUDIT CARD');
     lines.push('==========================');
     lines.push(`Audit reference: ${est.auditId}`);
     lines.push(`Generated: ${stamp()}`);
@@ -37,7 +37,7 @@
       lines.push(`- Rate: ${pctText(est.inputs.rate)}`);
       lines.push('');
       lines.push('2. RULE');
-      lines.push(`${est.rule.name} ${est.rule.version} (verified: NO — illustrative demo values)`);
+      lines.push(`${est.rule.name} ${est.rule.version} (not verified — illustrative values)`);
       lines.push(est.rule.formulaHuman);
       lines.push('');
       lines.push('3. STEPS');
@@ -45,7 +45,7 @@
         lines.push(`   ${s.detail}`); });
       lines.push('');
       lines.push('4. RESULT');
-      lines.push(`Estimated tax (DEMO): ${money(est.estimatedTax, est.country)}`);
+      lines.push(`Estimated tax (illustrative): ${money(est.estimatedTax, est.country)}`);
       lines.push(`Tax pocket target: ${money(est.pocket, est.country)}`);
       lines.push(`Remaining allowance: ${money(est.inputs.remainingThreshold, est.country)}`);
       lines.push('');
@@ -68,7 +68,7 @@
       lines.push(`- FX rate (editable, not live): ${money(i.fxRate, 'ID')} per USD`);
       lines.push('');
       lines.push('2. RULE');
-      lines.push(`${est.rule.name} ${est.rule.version} (verified: NO — planning demo)`);
+      lines.push(`${est.rule.name} ${est.rule.version} (not verified — planning estimate)`);
       lines.push(est.rule.formula);
       lines.push('');
       lines.push('3. STEPS');
@@ -134,8 +134,8 @@
         ['Taxable sales', `${money(est.inputs.taxableSales, est.country)} <small>${est.inputs.taxableSalesCount} entries marked taxable</small>`],
         ['Taxable refunds', `−${money(est.inputs.taxableRefunds, est.country)} <small>contra-revenue</small>`],
         ['Net taxable revenue', money(est.inputs.taxableRevenue, est.country)],
-        ['Allowance (DEMO)', money(est.inputs.allowance, est.country)],
-        ['Rate (DEMO)', pctText(est.inputs.rate)]
+        ['Allowance (illustrative)', money(est.inputs.allowance, est.country)],
+        ['Rate (illustrative)', pctText(est.inputs.rate)]
       ].map(([k, v]) => `<div class="audit-kv"><span>${k}</span><strong>${v}</strong></div>`).join('');
     } else {
       const i = est.input;
@@ -152,7 +152,7 @@
       ].map(([k, v]) => `<div class="audit-kv"><span>${k}</span><strong>${v}</strong></div>`).join('');
     }
     const resultBlock = isTurnover
-      ? `<div class="audit-result-main"><small>ESTIMATED TAX · DEMO ONLY</small><strong class="num">${money(est.estimatedTax, est.country)}</strong></div>
+      ? `<div class="audit-result-main"><small>ESTIMATED TAX · ILLUSTRATIVE</small><strong class="num">${money(est.estimatedTax, est.country)}</strong></div>
          <div class="audit-result-side">
            <div><small>Tax pocket target</small><strong class="num">${money(est.pocket, est.country)}</strong></div>
            <div><small>Remaining allowance</small><strong class="num">${money(est.inputs.remainingThreshold, est.country)}</strong></div>
@@ -167,7 +167,7 @@
     const body = `<div class="audit-sheet">
       <div class="audit-top">
         <div class="audit-brand"><span class="brand-mark sm">${icon('shield', 16)}</span><div><strong>KasMate Audit Card</strong><small>${esc(est.auditId)}</small></div></div>
-        <div class="audit-stamp"><span class="demo-tag"><span>DEMO</span>Unverified simulation</span><small>${esc(stamp())}</small></div>
+        <div class="audit-stamp"><span class="demo-tag"><span>UNVERIFIED</span>Illustrative estimate</span><small>${esc(stamp())}</small></div>
       </div>
       <div class="audit-meta">
         <div><small>BUSINESS</small><strong>${esc(state.settings.businessName)}</strong></div>
@@ -181,7 +181,7 @@
       <section class="audit-sec">
         <h3><span>02</span> Rule applied</h3>
         <div class="audit-rule">
-          <div class="audit-rule-head"><strong>${esc(est.rule.name)} · ${esc(est.rule.version)}</strong><span class="badge badge-amber">${icon('alert-triangle', 13)} Unverified DEMO rule</span></div>
+          <div class="audit-rule-head"><strong>${esc(est.rule.name)} · ${esc(est.rule.version)}</strong><span class="badge badge-amber">${icon('alert-triangle', 13)} Unverified illustrative rule</span></div>
           <code class="audit-formula">${esc(est.rule.formula)}</code>
           <p>${esc(est.rule.formulaHuman)} · Rounding: ${esc(est.rule.rounding || 'as entered')}</p>
           <ul>${est.rule.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
@@ -197,7 +197,7 @@
         <h3><span>04</span> Result</h3>
         <div class="audit-result">${resultBlock}</div>
         ${!isTurnover && est.warnings && est.warnings.length ? `<ul class="audit-warnings">${est.warnings.map((w) => `<li>${icon('alert-triangle', 14)} ${esc(w)}</li>`).join('')}</ul>` : ''}
-        ${isTurnover ? `<p class="audit-result-note">${icon('info', 14)} This is the amount KasMate sets aside as the <strong>tax pocket</strong> for the selected period under the configured demo rule. It is not a payment, filing or assessment.</p>` : ''}
+        ${isTurnover ? `<p class="audit-result-note">${icon('info', 14)} This is the amount KasMate sets aside as the <strong>tax pocket</strong> for the selected period under the configured illustrative rule. It is not a payment, filing or assessment.</p>` : ''}
       </section>
       <section class="audit-sec audit-disclaimer">
         <h3><span>05</span> Disclaimer</h3>
@@ -206,7 +206,7 @@
       </section>
     </div>`;
     KM.UI.openModal({
-      title: 'Audit Card', eyebrow: 'Traceable estimate · DEMO', icon: 'file-check', iconTone: 'emerald', size: 'xl', body,
+      title: 'Audit Card', eyebrow: 'Traceable estimate · Illustrative', icon: 'file-check', iconTone: 'emerald', size: 'xl', body,
       footer: `<span class="modal-foot-note">${icon('lock', 14)} Generated locally · nothing sent anywhere</span>
         <div class="modal-foot-right"><button type="button" class="btn btn-ghost" data-modal-close>Close</button><button type="button" class="btn btn-primary" id="audit-copy">${icon('copy', 16)} Copy audit summary</button></div>`,
       onMount(panel, api) {
@@ -226,7 +226,7 @@
 
   /* ------------------------------ Shared fragments --------------------------- */
   function kpi(label, value, iconName, tone, foot, chip) {
-    return `<article class="card kpi-card enter-up">
+    return `<article class="card kpi-card enter-up spotlight-card" data-spotlight>
       <div class="kpi-top"><span class="kpi-icon tone-${tone}">${icon(iconName, 19)}</span><span class="kpi-label">${esc(label)}</span>${chip ? `<span class="kpi-chip">${chip}</span>` : ''}</div>
       <div class="kpi-value num">${value}</div>
       <div class="kpi-foot">${foot}</div>
@@ -236,9 +236,9 @@
   function demoBanner(extra) {
     return `<div class="demo-banner enter-up" role="note">
       <span class="demo-banner-ico">${icon('alert-triangle', 20)}</span>
-      <div><strong>Illustrative DEMO values — not tax, legal or customs advice.</strong>
-      <p>${extra || 'Rates, thresholds and rules are simplified demo parameters. They are not verified against current law and are editable in Settings. Open the Audit Card to see every input and step.'}</p></div>
-      <span class="demo-tag"><span>DEMO</span>Unverified</span>
+      <div><strong>Illustrative values — not tax, legal or customs advice.</strong>
+      <p>${extra || 'Rates, thresholds and rules are illustrative planning values. They are not verified against current law and are editable in Settings. Open the Audit Card to see every input and step.'}</p></div>
+      <span class="demo-tag"><span>UNVERIFIED</span>Illustrative</span>
     </div>`;
   }
 
@@ -247,17 +247,17 @@
     const rule = KM.getRule(state, country);
     const base = KM.BASE_TAX_RULES[country];
     const body = `<form id="rule-form" novalidate>
-      <div class="form-banner warning">${icon('alert-triangle', 17)}<div><strong>DEMO rule parameters</strong><p>Changing these values only affects this local prototype. Official rates and thresholds must be confirmed with a qualified tax professional.</p></div></div>
+      <div class="form-banner warning">${icon('alert-triangle', 17)}<div><strong>Illustrative rule parameters</strong><p>Changing these values only affects estimates on this device. Official rates and thresholds must be confirmed with a qualified tax professional.</p></div></div>
       <div class="form-grid form-grid-2">
-        <label class="field"><span>Rate (% of turnover above allowance)</span><input type="number" id="rule-rate" min="0" max="100" step="0.01" value="${+(rule.rate * 100).toFixed(4)}" data-autofocus /><small class="field-hint">Currently ${pctText(rule.rate)} · demo default ${pctText(base.rate)}</small></label>
-        <label class="field"><span>Allowance / threshold (${c.currency})</span><input type="number" id="rule-allowance" min="0" step="1" value="${rule.allowance}" /><small class="field-hint">Demo default ${money(base.allowance, country)}</small></label>
+        <label class="field"><span>Rate (% of turnover above allowance)</span><input type="number" id="rule-rate" min="0" max="100" step="0.01" value="${+(rule.rate * 100).toFixed(4)}" data-autofocus /><small class="field-hint">Currently ${pctText(rule.rate)} · illustrative default ${pctText(base.rate)}</small></label>
+        <label class="field"><span>Allowance / threshold (${c.currency})</span><input type="number" id="rule-allowance" min="0" step="1" value="${rule.allowance}" /><small class="field-hint">Illustrative default ${money(base.allowance, country)}</small></label>
       </div>
       <p class="form-error" id="rule-error" hidden></p>
     </form>`;
     KM.UI.openModal({
-      title: `Edit ${c.name} demo rule`, eyebrow: `${rule.name} · ${rule.version}`, icon: 'calculator', iconTone: 'navy', size: 'md', body,
-      footer: `<button type="button" class="btn btn-ghost" id="rule-reset">Use demo defaults</button>
-        <div class="modal-foot-right"><button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" id="rule-save">${icon('check', 16)} Save demo values</button></div>`,
+      title: `Edit ${c.name} illustrative rule`, eyebrow: `${rule.name} · ${rule.version}`, icon: 'calculator', iconTone: 'navy', size: 'md', body,
+      footer: `<button type="button" class="btn btn-ghost" id="rule-reset">Use illustrative defaults</button>
+        <div class="modal-foot-right"><button type="button" class="btn btn-secondary" data-modal-close>Cancel</button><button type="button" class="btn btn-primary" id="rule-save">${icon('check', 16)} Save illustrative values</button></div>`,
       onMount(panel, api) {
         const rateEl = panel.querySelector('#rule-rate'), allowEl = panel.querySelector('#rule-allowance'), err = panel.querySelector('#rule-error');
         panel.querySelector('#rule-reset').addEventListener('click', () => {
@@ -271,7 +271,7 @@
           state.settings.taxRules[country] = { rate: ratePct / 100, allowance: Math.round(allowance) };
           KM.Storage.save(state);
           api.close(true);
-          KM.UI.toast(`Demo rule updated for ${c.name}. Estimates recalculated.`, { type: 'success', title: 'Rule saved' });
+          KM.UI.toast(`Illustrative rule updated for ${c.name}. Estimates recalculated.`, { type: 'success', title: 'Rule saved' });
           KM.App.refreshChrome(); KM.App.refreshView({ animate: false });
         });
       }
@@ -295,7 +295,7 @@
       ${kpi('Taxable revenue', money(est.inputs.taxableRevenue, country), 'percent', 'blue',
         `Taxable sales ${money(est.inputs.taxableSales, country)} − taxable refunds ${money(est.inputs.taxableRefunds, country)}`, 'Net base')}
       ${kpi('Estimated tax · tax pocket', money(est.estimatedTax, country), 'calculator', 'navy',
-        `Pocket target under ${esc(est.rule.shortName)} rule ${esc(est.rule.version)} · ${esc(est.periodLabel.toLowerCase())}`, 'DEMO')}
+        `Pocket target under ${esc(est.rule.shortName)} rule ${esc(est.rule.version)} · ${esc(est.periodLabel.toLowerCase())}`, 'Illustrative')}
       ${kpi('Remaining allowance', money(est.inputs.remainingThreshold, country), 'shield', over ? 'amber' : 'emerald',
         `${money(est.inputs.allowance, country)} allowance configured · ${esc(usedLabel)}`, `${Math.round(pctUsed)}%`)}
     </section>`;
@@ -312,7 +312,7 @@
       ['history', 'amber', 'Customer debt collections', ex.debtCollectionsCount, ex.debtCollections, 'Repayments of credit sales — cash in, but never new revenue.'],
       ['trending-up', 'slate', 'Non-taxable sales', ex.nonTaxableSalesCount, ex.nonTaxableSales, 'Sales explicitly marked non-taxable.'],
       ['undo', 'rose', 'Refunds (total)', ex.refundsCount, ex.refunds, ex.taxableRefunds > 0 ? `${money(ex.taxableRefunds, country)} of these are taxable and already reduced the base above.` : 'Non-taxable refunds; none reduced the taxable base.'],
-      ['arrow-down-left', 'slate', 'Business expenses', ex.businessExpensesCount, ex.businessExpenses, 'Shown for transparency. This turnover-style demo estimate does not deduct expenses.']
+      ['arrow-down-left', 'slate', 'Business expenses', ex.businessExpensesCount, ex.businessExpenses, 'Shown for transparency. This turnover-style estimate does not deduct expenses.']
     ].map(([ic, tone, label, count, amount, note]) => `<div class="excl-row">
       <span class="excl-ico tone-${tone}">${icon(ic, 16)}</span>
       <div class="excl-copy"><strong>${esc(label)} <em>${count} ${count === 1 ? 'entry' : 'entries'}</em></strong><small>${esc(note)}</small></div>
@@ -323,9 +323,9 @@
       ${KM.UI.pageHead({
         eyebrow: `Tax Estimator · ${esc(c.workspaceLabel)}`,
         title: 'Know your tax pocket before it’s due.',
-        subtitle: `A deterministic estimate built only from your <strong>confirmed</strong> ${esc(c.name)} records. Every number is reproducible on an Audit Card — nothing is hidden inside a black box.`,
+        subtitle: `A straightforward estimate built only from your <strong>confirmed</strong> ${esc(c.name)} records. Every number is reproducible on an Audit Card — nothing is hidden inside a black box.`,
         actions: `<label class="select-wrap" aria-label="Tax period"><span class="select-label">Period</span><select id="tax-period" class="select select-compact">${periodOptions}</select></label>
-          <button type="button" class="btn btn-secondary" id="tax-edit-rule">${icon('edit', 16)} Edit DEMO rule</button>
+          <button type="button" class="btn btn-secondary" id="tax-edit-rule">${icon('edit', 16)} Edit illustrative rule</button>
           <button type="button" class="btn btn-primary" id="tax-audit">${icon('file-check', 16)} Open Audit Card</button>`
       })}
       ${demoBanner()}
@@ -333,7 +333,7 @@
       ${kpis}
 
       <section class="tax-grid">
-        <article class="card calc-card enter-up">
+        <article class="card calc-card enter-up spotlight-card" data-spotlight>
           <div class="card-head">
             <div><h2 class="card-title">How this estimate is calculated</h2><p class="card-sub">${esc(est.rule.name)} · ${esc(est.rule.version)} · ${esc(est.periodLabel)}</p></div>
             <span class="badge badge-amber">${icon('alert-triangle', 13)} Unverified rule</span>
@@ -347,16 +347,16 @@
         </article>
 
         <div class="tax-side">
-          <article class="card pocket-card enter-up state-${est.estimatedTax > 0 ? 'due' : 'clear'}">
-            <div class="card-head"><div><h2 class="card-title">Tax pocket</h2><p class="card-sub">Set this aside for ${esc(est.periodLabel.toLowerCase())}</p></div><span class="demo-tag"><span>DEMO</span></span></div>
+          <article class="card pocket-card reveal-scroll state-${est.estimatedTax > 0 ? 'due' : 'clear'}">
+            <div class="card-head"><div><h2 class="card-title">Tax pocket</h2><p class="card-sub">Set this aside for ${esc(est.periodLabel.toLowerCase())}</p></div><span class="demo-tag"><span>ILLUSTRATIVE</span>Unverified</span></div>
             <div class="pocket-amount num">${money(est.estimatedTax, country)}</div>
             <div class="pocket-bar" role="img" aria-label="${esc(usedLabel)}"><span style="width:${Math.max(2, Math.min(100, pctUsed))}%" class="${over ? 'is-over' : ''}"></span></div>
             <div class="pocket-legend"><span>${money(est.inputs.taxableRevenue, country)} taxable revenue</span><span>${money(est.inputs.allowance, country)} allowance</span></div>
-            <p class="pocket-note">${over ? `Taxable revenue exceeds the illustrative allowance by ${money(est.aboveAllowance, country)}.` : `Taxable revenue is still within the illustrative allowance. ${money(est.inputs.remainingThreshold, country)} remains before the demo rule produces a tax pocket.`}</p>
+            <p class="pocket-note">${over ? `Taxable revenue exceeds the illustrative allowance by ${money(est.aboveAllowance, country)}.` : `Taxable revenue is still within the illustrative allowance. ${money(est.inputs.remainingThreshold, country)} remains before the illustrative rule produces a tax pocket.`}</p>
             <button type="button" class="btn btn-secondary btn-block" id="tax-audit-side">${icon('file-check', 16)} Open full Audit Card</button>
           </article>
 
-          <article class="card excl-card enter-up">
+          <article class="card excl-card reveal-scroll">
             <div class="card-head"><div><h2 class="card-title">Excluded from taxable sales</h2><p class="card-sub">${esc(est.periodLabel)} · handled by explicit rules</p></div></div>
             <div class="excl-list">${excludedRows}</div>
           </article>
@@ -424,8 +424,8 @@
       <section class="kpi-grid kpi-grid-4" id="us-kpis" aria-label="Landed cost results">${res.kpis}</section>
 
       <section class="us-grid">
-        <article class="card us-form-card enter-up">
-          <div class="card-head"><div><h2 class="card-title">Shipment inputs</h2><p class="card-sub">Edit any value — results update instantly and the draft is saved locally.</p></div><span class="demo-tag"><span>DEMO</span>Estimator</span></div>
+        <article class="card us-form-card enter-up spotlight-card" data-spotlight>
+          <div class="card-head"><div><h2 class="card-title">Shipment inputs</h2><p class="card-sub">Edit any value — results update instantly and the draft is saved locally.</p></div><span class="demo-tag"><span>ILLUSTRATIVE</span>Planning tool</span></div>
           <form id="us-form" class="us-form" novalidate>
             <fieldset class="us-fieldset"><legend>Product &amp; shipment</legend>
               <div class="form-grid form-grid-2">
@@ -454,14 +454,14 @@
         </article>
 
         <div class="us-result-col">
-          <article class="card us-result-card enter-up">
+          <article class="card us-result-card reveal-scroll">
             <div class="card-head"><div><h2 class="card-title">Landed cost breakdown</h2><p class="card-sub">${esc(d.productName || 'Product')} · ${esc(d.incoterm)} · planning estimate</p></div><span class="badge badge-blue-soft">${icon('globe', 13)} Export</span></div>
             <div id="us-breakdown">${res.breakdown}</div>
           </article>
         </div>
       </section>
 
-      <section class="card fda-card enter-up">
+      <section class="card fda-card reveal-scroll">
         <div class="card-head">
           <div><h2 class="card-title">US market readiness checklist</h2><p class="card-sub">A self-assessment aid for FDA-related preparation. KasMate does not register, file, certify or give legal advice.</p></div>
           <div class="fda-progress-copy"><strong class="num" id="fda-pct">${pct}%</strong><small id="fda-count">${doneCount} of ${checklist.length} reviewed</small></div>
@@ -474,7 +474,7 @@
             <span class="fda-copy"><strong>${esc(x.label)}</strong><small>${esc(x.hint)}</small></span>
           </label>`).join('')}
         </div>
-        <p class="fda-foot">${icon('info', 14)} This checklist is saved only in this browser and is a demonstration of export-readiness planning — verify every requirement with official sources and qualified advisers.</p>
+        <p class="fda-foot">${icon('info', 14)} This checklist is saved only in this browser as an export-readiness planning aid — verify every requirement with official sources and qualified advisers.</p>
       </section>
     </div>`;
   }
@@ -560,6 +560,7 @@
         });
 
         KM.Motion.enterView(root);
+        KM.Motion.observeReveals(root);
         return function cleanup() { unmounted = true; clearTimeout(saveTimer); cleanups.forEach((fn) => fn()); };
       }
 
@@ -578,6 +579,7 @@
       on(root.querySelector('#tax-edit-rule'), 'click', () => editRuleModal(state, country));
 
       KM.Motion.enterView(root);
+      KM.Motion.observeReveals(root);
       return function cleanup() { unmounted = true; clearTimeout(saveTimer); cleanups.forEach((fn) => fn()); };
     }
   };

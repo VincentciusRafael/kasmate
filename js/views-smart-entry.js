@@ -105,7 +105,7 @@
 
   const IMAGE_STATUS_META = {
     ok: { label: 'Clear', icon: 'check-circle' },
-    verify: { label: 'Verify', icon: 'alert-triangle' },
+    verify: { label: 'Check', icon: 'alert-triangle' },
     missing: { label: 'Missing', icon: 'alert-circle' }
   };
   const EXTRACTION_FIELDS = ['merchant', 'description', 'type', 'date', 'quantity', 'unitPrice', 'total', 'payment', 'currency', 'items'];
@@ -130,20 +130,21 @@
   }
 
   function overallExtraction(d) {
-    if (d.blockingIssues && d.blockingIssues.length) return { tone: 'rose', label: 'Manual correction required', icon: 'alert-triangle' };
+    if (d.blockingIssues && d.blockingIssues.length) return { tone: 'rose', label: 'Please review and correct', icon: 'alert-triangle' };
     const statuses = activeExtractionFields(d).map((f) => imageFieldStatus(d, f));
-    if (statuses.some((s) => s === 'missing' || s === 'verify')) return { tone: 'amber', label: 'Review & verify', icon: 'info' };
-    return { tone: 'emerald', label: 'Extracted', icon: 'check-circle' };
+    if (statuses.some((s) => s === 'missing' || s === 'verify')) return { tone: 'amber', label: 'Check a few details', icon: 'info' };
+    return { tone: 'emerald', label: 'Read successfully', icon: 'check-circle' };
   }
 
   /* Map Tesseract.js worker status events into one honest, real-progress bar. */
   function mapOcrProgress(m) {
     const status = String((m && m.status) || '').toLowerCase();
     const p = Math.max(0, Math.min(1, Number(m && m.progress) || 0));
-    if (status === 'loading tesseract core') return { label: 'Loading OCR engine…', progress: 0.04 + p * 0.10 };
-    if (status === 'initializing tesseract') return { label: 'Starting OCR engine…', progress: 0.14 + p * 0.04 };
-    if (status === 'loading language traineddata') return { label: 'Loading English language data…', progress: 0.18 + p * 0.24 };
-    if (status === 'initializing api') return { label: 'Preparing text recognition…', progress: 0.42 + p * 0.06 };
+    if (status === 'kas-mirror') return { label: 'Trying a backup download source…', progress: 0.04 };
+    if (status.indexOf('loading tesseract core') === 0) return { label: 'Getting the reader ready…', progress: 0.04 + p * 0.10 };
+    if (status === 'initializing tesseract') return { label: 'Starting the reader…', progress: 0.14 + p * 0.04 };
+    if (status.indexOf('loading language traineddata') === 0) return { label: 'Loading English text data…', progress: 0.18 + p * 0.24 };
+    if (status === 'initializing api') return { label: 'Preparing to read your receipt…', progress: 0.42 + p * 0.06 };
     if (status === 'recognizing text') return { label: 'Reading text from the image…', progress: 0.48 + p * 0.52 };
     return { label: '', progress: null };
   }
@@ -183,17 +184,17 @@
       d.confirmationReasons.push({ code, title, message, blocking: true });
       d.blockingIssues.push({ field: field || code, message });
     };
-    d.confirmationReasons.push({ code: 'edited', title: 'Details edited by you', message: 'You changed the extracted fields. Review the updated values and confirm to save them to the ledger.', blocking: false });
+    d.confirmationReasons.push({ code: 'edited', title: 'Details changed by you', message: 'You changed the details that were read. Check the updated values and confirm to save them to the cashbook.', blocking: false });
     if (d.origin === 'image' && d.extraction) {
-      d.confirmationReasons.push({ code: 'image_ocr', title: 'Extracted from a receipt image', message: 'Fields were read with Tesseract.js OCR and normalised locally, then edited by you. OCR may still misread amounts, dates or item descriptions — double-check the values against the document before confirming.', blocking: false });
+      d.confirmationReasons.push({ code: 'image_ocr', title: 'Read from a receipt image', message: 'The details were read on your device, then edited by you. Receipt reading can still misread amounts, dates or item names — please check the values against the receipt before confirming.', blocking: false });
       if (Number(d.extraction.confidence) < 50) {
-        d.confirmationReasons.push({ code: 'low_ocr_confidence_reviewed', title: 'Original OCR confidence was low', message: `Text recognition confidence was ${Math.round(Number(d.extraction.confidence) || 0)}%. You edited the details — verify every amount and date against the receipt before saving.`, blocking: false });
+        d.confirmationReasons.push({ code: 'low_ocr_confidence_reviewed', title: 'Reading accuracy was low', message: `Reading accuracy was ${Math.round(Number(d.extraction.confidence) || 0)}%. You edited the details — please check every amount and date against the receipt before saving.`, blocking: false });
       }
     }
 
     if (keepMismatch) {
-      const message = `Detected ${d.currency} but the active ${c.name} workspace uses ${c.currency}. KasMate never converts or mixes currencies silently. Enter the amount in ${c.currency} (or switch the country workspace) before saving.`;
-      addBlock('currency_mismatch', 'Currency mismatch', message, 'currency');
+      const message = `The receipt shows ${d.currency}, but the active ${c.name} workspace uses ${c.currency}. KasMate never converts or mixes currencies automatically. Enter the amount in ${c.currency} (or switch the country workspace) before saving.`;
+      addBlock('currency_mismatch', 'Currency does not match', message, 'currency');
       d.missing.push('currency');
     }
     if (!d.description || d.description.trim().length < 3) {
@@ -262,9 +263,9 @@
       if (!v.ok) {
         const msg = v.discrepancies.map((x) => x.message).join(' ');
         if (d.manuallyVerified) {
-          d.confirmationReasons.push({ code: 'arithmetic_mismatch_verified', title: 'Arithmetic discrepancy — manually verified', message: `You confirmed the receipt arithmetic against the document. ${msg}`, blocking: false });
+          d.confirmationReasons.push({ code: 'arithmetic_mismatch_verified', title: 'Totals checked by you', message: `You confirmed that the receipt totals match the document. ${msg}`, blocking: false });
         } else {
-          addBlock('arithmetic_mismatch', 'Receipt calculations do not match', `${msg} Values were not altered. Edit the amount or check “I manually verified the receipt” in Edit details before saving.`, 'total');
+          addBlock('arithmetic_mismatch', 'Receipt totals do not match', `${msg} Nothing was changed automatically. Edit the amount or tick “I checked the receipt totals myself” in Edit details before saving.`, 'total');
         }
       } else if (draft.validation && !draft.validation.ok && v.taxIncludedInTotal) {
         d.confirmationReasons.push({ code: 'tax_already_included', title: 'Total already includes tax', message: 'The grand total already includes the tax line. Tax is recorded once — it is not added again.', blocking: false });
@@ -273,11 +274,11 @@
       if (!totalChanged && !d.manuallyVerified && (totCheck.inferred || totCheck.ambiguous || totCheck.value === null)) {
         const code = totCheck.ambiguous ? 'ambiguous_total' : (totCheck.value === null ? 'missing_total' : 'inferred_total');
         const title = totCheck.ambiguous ? 'Multiple possible totals found' : (totCheck.value === null ? 'Total amount is missing' : 'Total was inferred, not printed');
-        addBlock(code, title, totCheck.note || 'Verify or edit the total amount, or check “I manually verified the receipt” in Edit details.', 'total');
+        addBlock(code, title, totCheck.note || 'Check or edit the total amount, or tick “I checked the receipt totals myself” in Edit details.', 'total');
       }
       const uncertain = d.extraction.uncertainFields || (d.extraction.fieldConfidence && d.extraction.fieldConfidence.uncertainFields) || [];
       if (uncertain.length && !d.manuallyVerified) {
-        d.confirmationReasons.push({ code: 'field_confidence_review', title: 'Fields need manual verification', message: `Check these fields against the receipt: ${uncertain.join(', ')}.`, blocking: false });
+        d.confirmationReasons.push({ code: 'field_confidence_review', title: 'Some details need a quick check', message: `Check these details against the receipt: ${uncertain.join(', ')}.`, blocking: false });
       }
     }
 
@@ -340,31 +341,31 @@
       return `<div class="view-stack se-view">
         ${KM.UI.pageHead({
           eyebrow: `Smart Entry · ${esc(c.workspaceLabel)}`,
-          title: 'Say it like you’d tell your bookkeeper.',
-          subtitle: 'Describe a sale, expense, owner movement or debt collection in plain language — or upload a receipt image. KasMate extracts structured fields, flags ambiguity, and waits for your confirmation before anything reaches the cashbook.',
-          actions: `<span class="engine-pill">${KM.UI.icon('sparkles', 16)}<span>Local rules + browser OCR</span><em>v1.0</em></span>`
+          title: 'Tell us what happened. We’ll do the books.',
+          subtitle: 'Describe a sale, expense, owner movement or debt collection in your own words — or upload a receipt photo. KasMate fills in the details and asks you to confirm before anything is saved to the cashbook.',
+          actions: `<span class="engine-pill">${KM.UI.icon('sparkles', 16)}<span>Processed on your device</span></span>`
         })}
         <div class="se-layout">
-          <section class="card se-composer-card enter-up" id="se-composer-card" aria-live="polite"></section>
+          <section class="card se-composer-card enter-up spotlight-card" id="se-composer-card" aria-live="polite" data-spotlight></section>
           <aside class="se-side">
-            <section class="card side-card enter-up">
-              <div class="card-head"><div><h2 class="card-title">How KasMate handles your words &amp; receipts</h2><p class="card-sub">Reading is assisted. Arithmetic and classification are fixed rules.</p></div></div>
+            <section class="card side-card reveal-scroll" data-spotlight>
+              <div class="card-head"><div><h2 class="card-title">How KasMate reads your entries</h2><p class="card-sub">Reading is assisted. The maths follows fixed rules.</p></div></div>
               <ol class="pipeline">
-                <li><span class="pipe-num">1</span><div><strong>Read locally</strong><p>Pattern rules extract fields from your words — or Tesseract.js OCR reads your receipt image inside this browser.</p></div></li>
-                <li><span class="pipe-num">2</span><div><strong>Check with you</strong><p>Ambiguous, missing or high-impact fields surface a safety confirmation with the financial impact explained.</p></div></li>
-                <li><span class="pipe-num">3</span><div><strong>Post to ledger</strong><p>Only confirmed records enter summaries, cash health and tax estimates. Nothing is saved before you confirm.</p></div></li>
+                <li><span class="pipe-num">1</span><div><strong>Read on your device</strong><p>Pattern rules pick out details from your words — or the receipt reader reads your image inside this browser.</p></div></li>
+                <li><span class="pipe-num">2</span><div><strong>Check with you</strong><p>Unclear, missing or important details are flagged, with the effect on your books explained.</p></div></li>
+                <li><span class="pipe-num">3</span><div><strong>Save to cashbook</strong><p>Only confirmed records count in summaries, cash health and tax estimates. Nothing is saved before you confirm.</p></div></li>
               </ol>
               <div class="engine-note">
                 <span class="engine-note-ico">${KM.UI.icon('info', 16)}</span>
-                <p><strong>No external AI model is connected.</strong> Text entries use deterministic JavaScript rules. Receipt images are processed locally with Tesseract.js OCR (engine and language data load from a CDN on first use) and no image is uploaded to a server.</p>
+                <p><strong>No external AI model is connected.</strong> Text entries follow fixed rules. Receipt images are read on your device (the reader and English text data download on first use) and your image is never uploaded to a server.</p>
               </div>
             </section>
-            <section class="card side-card enter-up">
-              <div class="card-head"><div><h2 class="card-title">Pending confirmations</h2><p class="card-sub">${esc(c.name)} · excluded from summaries until approved</p></div><span class="count-pill" id="se-queue-count">0</span></div>
+            <section class="card side-card reveal-scroll">
+              <div class="card-head"><div><h2 class="card-title">Pending confirmations</h2><p class="card-sub">${esc(c.name)} · not counted until you confirm</p></div><span class="count-pill" id="se-queue-count">0</span></div>
               <div id="se-queue"></div>
             </section>
-            <section class="card side-card se-examples-card enter-up">
-              <div class="card-head"><div><h2 class="card-title">Example inputs</h2><p class="card-sub">Click to load into the composer, then press Read transaction.</p></div></div>
+            <section class="card side-card se-examples-card reveal-scroll">
+              <div class="card-head"><div><h2 class="card-title">Example inputs</h2><p class="card-sub">Tap an example to load it, then press Read transaction.</p></div></div>
               <div class="example-list" id="se-examples">
                 ${examples.map((ex, i) => `<button type="button" class="example-row" data-example="${i}">
                   <span class="example-dot tone-${ex.tone === 'slate' ? 'slate' : ex.tone}">${KM.UI.icon(ex.tone === 'emerald' ? 'trending-up' : ex.tone === 'slate' ? 'arrow-down-left' : ex.tone === 'blue' ? 'wallet' : ex.tone === 'amber' ? 'history' : 'user', 15)}</span>
@@ -393,7 +394,7 @@
       let parseTimer = null;
       let unmounted = false;
       let parseCounter = 0;
-      let focusInputAfter = true;
+      let focusInputAfter = window.innerWidth > 767;
       let focusImageSelector = null;
 
       /* Image upload runtime state — the file and object URL never enter app state or storage. */
@@ -445,7 +446,7 @@
           ${tabs.map((t) => {
             const active = inputMode === t.id;
             return `<button type="button" role="tab" id="se-tab-${t.id}" class="se-mode-tab ${active ? 'is-active' : ''}" data-se-mode="${t.id}" aria-selected="${active ? 'true' : 'false'}" aria-controls="se-panel-${t.id}" tabindex="${active ? '0' : '-1'}">
-              ${KM.UI.icon(t.icon, 16)}<span>${esc(t.label)}</span>${t.id === 'image' ? '<em>OCR</em>' : ''}
+              ${KM.UI.icon(t.icon, 16)}<span>${esc(t.label)}</span>${t.id === 'image' ? '<em>Photo</em>' : ''}
             </button>`;
           }).join('')}
         </div>`;
@@ -471,7 +472,7 @@
               </div>
             </div>
             <div class="se-actions">
-              <span class="se-engine-inline">${KM.UI.icon('lock', 14)} Deterministic extraction · no AI model connected</span>
+              <span class="se-engine-inline">${KM.UI.icon('lock', 14)} Processed on your device · no AI model connected</span>
               <button type="submit" class="btn btn-primary btn-lg" id="se-submit"><span class="btn-label">${KM.UI.icon('sparkles', 17)}<span>Read transaction</span></span><span class="btn-spinner" aria-hidden="true"></span></button>
             </div>
           </form>
@@ -513,10 +514,10 @@
             <input type="file" id="se-camera-input" class="se-file-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" capture="environment" hidden />
             ${preview}
             <p class="se-inline-error se-image-error" id="se-image-error" role="alert" ${imageError ? '' : 'hidden'}>${KM.UI.icon('alert-circle', 15)}<span id="se-image-error-text">${esc(imageError || '')}</span></p>
-            <div class="se-privacy-note">${KM.UI.icon('lock', 14)}<span>Your document is processed locally in this browser. No image is uploaded to an external server.</span></div>
+            <div class="se-privacy-note">${KM.UI.icon('lock', 14)}<span>Processed on your device. Your image is never uploaded to a server.</span></div>
             <div class="se-actions">
-              <span class="se-engine-inline">${KM.UI.icon('shield', 14)} Tesseract.js OCR · engine loads from a CDN on first use</span>
-              <button type="submit" class="btn btn-primary btn-lg" id="se-image-submit"><span class="btn-label">${KM.UI.icon('scan', 17)}<span>Extract transaction</span></span></button>
+              <span class="se-engine-inline">${KM.UI.icon('shield', 14)} First use downloads the receipt reader</span>
+              <button type="submit" class="btn btn-primary btn-lg" id="se-image-submit"><span class="btn-label">${KM.UI.icon('scan', 17)}<span>Read receipt</span></span></button>
             </div>
           </form>`;
       }
@@ -557,7 +558,7 @@
           ip.hidden = inputMode !== 'image';
           if (inputMode === 'image') { ip.innerHTML = imagePanelHtml(); bindImagePanel(); }
         }
-        if (inputMode === 'describe' && !opts.skipPanelFocus) {
+        if (inputMode === 'describe' && !opts.skipPanelFocus && window.innerWidth > 767) {
           const ta = comp.querySelector('#se-input');
           if (ta) setTimeout(() => focusEl(ta), 20);
         }
@@ -774,7 +775,7 @@
           setTimeout(() => { if (!unmounted) focusEl(comp.querySelector(sel)); }, 30);
         } else if (focusInputAfter) {
           focusInputAfter = false;
-          if (inputMode === 'describe' && ta) setTimeout(() => { if (!unmounted) focusEl(ta); }, 30);
+          if (inputMode === 'describe' && ta && window.innerWidth > 767) setTimeout(() => { if (!unmounted) focusEl(ta); }, 30);
         }
       }
 
@@ -802,13 +803,13 @@
 
       /* --------------------------- OCR processing stage ----------------------- */
       const OCR_STEPS = [
-        { title: 'Reading document', desc: 'Tesseract.js OCR runs locally in this browser — the image never leaves your device.' },
-        { title: 'Extracting transaction details', desc: 'Normalising totals, dates, line items and currency cues with local deterministic rules.' },
-        { title: 'Preparing transaction preview', desc: 'Building an editable draft for your safety confirmation.' }
+        { title: 'Reading your receipt', desc: 'Text is read on your device — your image never leaves it.' },
+        { title: 'Understanding your transaction', desc: 'Totals, dates, items and currency are worked out with clear rules.' },
+        { title: 'Preparing transaction details', desc: 'We build an editable preview so you can check everything before saving.' }
       ];
 
       function ocrHtml() {
-        const st = ocrState || { step: 1, progress: 0, statusText: 'Loading OCR engine…' };
+        const st = ocrState || { step: 1, progress: 0, statusText: 'Getting the reader ready…' };
         const pct = Math.round(Math.max(0, Math.min(1, st.progress || 0)) * 100);
         const stepsHtml = OCR_STEPS.map((s, i) => {
           const n = i + 1;
@@ -821,7 +822,7 @@
               <p>${esc(s.desc)}</p>
               ${n === 1 ? `<div class="ocr-progress" id="se-ocr-progress" role="progressbar" aria-label="Text recognition progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
                 <div class="ocr-progress-track"><span class="ocr-progress-fill" id="se-ocr-progress-fill" style="width:${pct}%"></span></div>
-                <div class="ocr-progress-meta"><span id="se-ocr-status" aria-live="polite">${esc(st.statusText || 'Loading OCR engine…')}</span><strong id="se-ocr-percent">${pct}%</strong></div>
+                <div class="ocr-progress-meta"><span id="se-ocr-status" aria-live="polite">${esc(st.statusText || 'Getting the reader ready…')}</span><strong id="se-ocr-percent">${pct}%</strong></div>
               </div>` : ''}
             </div>
           </li>`;
@@ -837,11 +838,11 @@
               <strong>${esc(imageFile ? imageFile.name : 'Receipt image')}</strong>
               <small>${imageFile ? `${esc(KM.ImageProcessor.fileTypeLabel(imageFile))} · ${esc(KM.ImageProcessor.formatBytes(imageFile.size))}` : 'Processing locally'}</small>
             </div>
-            <span class="ocr-local-pill">${KM.UI.icon('lock', 13)} Local processing</span>
+            <span class="ocr-local-pill">${KM.UI.icon('lock', 13)} Processed on your device</span>
           </div>
           <ol class="ocr-steps">${stepsHtml}</ol>
           <div class="se-actions">
-            <span class="se-engine-inline">${KM.UI.icon('info', 14)} First use downloads the OCR engine and English data from a CDN.</span>
+            <span class="se-engine-inline">${KM.UI.icon('info', 14)} First use downloads the reader and English text data.</span>
             <button type="button" class="btn btn-ghost" id="se-ocr-cancel">Cancel</button>
           </div>
         </div>`;
@@ -864,7 +865,7 @@
       function updateOcrProgressUi() {
         if (!ocrState || stage !== 'ocr' || unmounted) return;
         const pct = Math.round(Math.max(0, Math.min(1, ocrState.progress || 0)) * 100);
-        const statusText = ocrState.statusText || 'Loading OCR engine…';
+        const statusText = ocrState.statusText || 'Getting the reader ready…';
         if (ocrState._lastPct === pct && ocrState._lastStatus === statusText) return;
         ocrState._lastPct = pct;
         ocrState._lastStatus = statusText;
@@ -884,7 +885,7 @@
         ocrWorker = null;
         processing = false;
         ocrState = null;
-        imageError = message || 'Text recognition failed while processing this image. Check the image and try again, or enter the transaction manually.';
+        imageError = message || 'We could not read text from this image. Check the image and try again, or enter the transaction manually.';
         stage = 'input';
         inputMode = 'image';
         focusImageSelector = '#se-image-submit';
@@ -900,7 +901,7 @@
         const fileSize = file.size;
         processing = true;
         imageError = '';
-        ocrState = { token, step: 1, progress: 0, statusText: 'Loading OCR engine…', _lastPct: -1, _lastStatus: '' };
+        ocrState = { token, step: 1, progress: 0, statusText: 'Getting the reader ready…', _lastPct: -1, _lastStatus: '' };
         stage = 'ocr';
         renderComposer();
         KM.ImageProcessor.recognizeImage(file, {
@@ -928,7 +929,7 @@
               nextDraft = KM.ImageProcessor.buildDraft(res, { country, state, fileName, fileSize });
             } catch (err) {
               console.error(err);
-              failOcr('Could not structure the text read from this receipt. Try a clearer image or enter the transaction manually.');
+              failOcr('We could not make sense of the text read from this receipt. Try a clearer image, or enter the transaction manually.');
               return;
             }
             draft = nextDraft;
@@ -947,7 +948,7 @@
           if (unmounted || token !== ocrToken) return;
           if (err && err.code === 'OCR_CANCELLED') return;
           console.warn('[KasMate] OCR error', err);
-          failOcr((err && (err.userMessage || err.message)) || 'Text recognition failed while processing this image. Check your connection and try again, or enter the transaction manually.');
+          failOcr((err && (err.userMessage || err.message)) || 'We could not read this receipt. Check your connection and try again, or enter the transaction manually.');
         });
       }
 
@@ -974,7 +975,7 @@
       function ocrNoticeHtml() {
         return `<div class="ocr-notice" role="note">
           <span class="ocr-notice-ico">${KM.UI.icon('alert-triangle', 17)}</span>
-          <p><strong>Please review the extracted information.</strong> OCR may misread amounts, dates, or item descriptions.</p>
+          <p><strong>Please review the information below.</strong> Reading a receipt can misread amounts, dates or item names.</p>
         </div>`;
       }
 
@@ -997,14 +998,14 @@
         const blocking = d.blockingIssues.length > 0;
         const typeLabel = KM.UI.typeLabel(d.type);
         const taxableText = d.type === 'income' || d.type === 'refund'
-          ? (d.taxable ? (d.country === 'US' ? 'No — US tax not modelled' : 'Yes — subject to configured demo rule') : 'No — excluded from taxable sales')
+          ? (d.taxable ? (d.country === 'US' ? 'No — US tax not modelled' : 'Yes — under the illustrative tax rule') : 'No — excluded from taxable sales')
           : 'No — outside the tax base';
 
         let detailGrid;
         let originHtml;
         let extractionStatusHtml = '';
         let rawOcrHtml = '';
-        let engineLabel = `${KM.UI.icon('sparkles', 13)} Local deterministic parser · ${esc(d.parserVersion || '1.0.0')}`;
+        let engineLabel = `${KM.UI.icon('sparkles', 13)} Processed on your device`;
 
         if (isImage) {
           const confPct = Math.round(Math.max(0, Math.min(100, Number(ext.confidence) || 0)));
@@ -1012,7 +1013,7 @@
           const currencyValue = d.currencyMismatch
             ? `<span class="pv-mismatch">${esc(d.currency)} detected — workspace uses ${esc(c.currency)}</span>`
             : (ext.currency.value ? `${esc(c.currency)}` : `${esc(c.currency)} <em class="assumed-tag">assumed from workspace</em>`);
-          const stepLabel = d.edited ? 'Edited by you' : 'Extracted — review before saving';
+          const stepLabel = d.edited ? 'Edited by you' : 'Read from image — please review';
           const rItems = ext.items || [];
           const itemStatus = st('items');
           const rawLines = String(ext.rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length;
@@ -1033,7 +1034,7 @@
           const summaryRows = [];
           if (d.subtotal !== null && d.subtotal !== undefined) summaryRows.push(['Subtotal', displayMoney(d.subtotal), st('subtotal')]);
           if (d.discount !== null && d.discount !== undefined && d.discount > 0) summaryRows.push(['Discount', `−${displayMoney(d.discount)}`, st('discount')]);
-          if (d.tax !== null && d.tax !== undefined && d.tax > 0) summaryRows.push(['Tax (included once)', displayMoney(d.tax), st('tax')]);
+          if (d.tax !== null && d.tax !== undefined && d.tax > 0) summaryRows.push(['Tax (counted once)', displayMoney(d.tax), st('tax')]);
           summaryRows.push(['Grand total', totalText, st('total')]);
           const summaryHtml = `<div class="receipt-summary">
             ${summaryRows.map(([label, val, status]) => {
@@ -1047,7 +1048,7 @@
           const typeNote = ext.classification && ext.classification.needsUserChoice ? '<div class="receipt-type-hint">Choose the transaction type in <strong>Edit details</strong> before saving.</div>' : '';
           const dateText = KM.DateUtil.format(d.date) + (d.dateRaw ? ` <small class="pv-raw">(${esc(d.dateRaw)})</small>` : '');
           detailGrid = `<div class="pv-grid">
-            ${fieldBox('Merchant / supplier', d.merchant ? esc(d.merchant) : 'Not recognised', { status: st('merchant'), missing: fMissing('merchant') })}
+            ${fieldBox('Merchant / supplier', d.merchant ? esc(d.merchant) : 'Not found', { status: st('merchant'), missing: fMissing('merchant') })}
             ${fieldBox('Description', esc(d.description || '—'), { status: st('description'), missing: fMissing('description'), wide: false })}
             ${fieldBox('Transaction type', `<span class="pv-badge tone-${KM.UI.typeTone(d.type)}">${KM.UI.icon(KM.UI.typeIcon(d.type), 14)}${esc(typeLabel)}</span>${typeNote}`, { status: st('type'), missing: fMissing('type') })}
             ${fieldBox('Date', dateText, { status: st('date'), missing: fMissing('date') })}
@@ -1057,11 +1058,11 @@
             ${fieldBox('Unit price', priceText, { status: st('unitPrice'), missing: fMissing('unitPrice') })}
             ${fieldBox('Payment method', esc(pmLabel), { status: st('payment'), assumed: d.paymentMethodAssumed, missing: fMissing('payment') })}
             ${fieldBox('Category', esc(d.category), {})}
-            ${fieldBox('Line items', itemRowsHtml || 'None recognised', { status: itemStatus, missing: itemStatus === 'missing', wide: true })}
+            ${fieldBox('Line items', itemRowsHtml || 'None found', { status: itemStatus, missing: itemStatus === 'missing', wide: true })}
             ${fieldBox('Receipt totals &amp; arithmetic', summaryHtml, { status: v.ok === false ? 'missing' : 'ok', wide: true })}
             ${fieldBox('Country / workspace', `${KM.UI.flag(country)} ${esc(c.name)}`, {})}
             ${fieldBox('Taxable sales', esc(taxableText), {})}
-            ${fieldBox('Extraction status', overallBadge, { status: overall.tone === 'emerald' ? 'ok' : overall.tone === 'rose' ? 'missing' : 'verify' })}
+            ${fieldBox('Information status', overallBadge, { status: overall.tone === 'emerald' ? 'ok' : overall.tone === 'rose' ? 'missing' : 'verify' })}
             ${fieldBox('Confirmation status', d.needsConfirmation ? '<span class="badge badge-amber"><span class="badge-dot"></span>Needs confirmation</span>' : '<span class="badge badge-emerald"><span class="badge-dot"></span>Ready to confirm</span>', {})}
             ${d.customer ? fieldBox('Customer', esc(d.customer), {}) : ''}
             ${d.incoterm ? fieldBox('Incoterm', esc(d.incoterm), {}) : ''}
@@ -1074,25 +1075,25 @@
             <div>
               <small>RECEIPT IMAGE · ${esc(c.name)} workspace · ${esc(c.currency)}</small>
               <p class="se-quote-filename">${esc(ext.fileName || d.rawInput)}</p>
-              <span class="se-quote-meta">${ext.fileSize ? `${esc(KM.ImageProcessor.formatBytes(ext.fileSize))} · ` : ''}OCR confidence ${confPct}% · ${esc(stepLabel)}</span>
+              <span class="se-quote-meta">${ext.fileSize ? `${esc(KM.ImageProcessor.formatBytes(ext.fileSize))} · ` : ''}Reading accuracy ${confPct}% · ${esc(stepLabel)}</span>
             </div>
           </div>`;
 
           extractionStatusHtml = `<div class="ocr-status-panel tone-${overall.tone}">
             <span class="ocr-status-ico">${KM.UI.icon(overall.icon, 19)}</span>
             <div class="ocr-status-copy">
-              <strong>Extraction status: ${esc(overall.label)}</strong>
-              <p>${counts.ok} clear · ${counts.verify} to verify · ${counts.missing} missing · OCR confidence ${confPct}%</p>
+              <strong>Information status: ${esc(overall.label)}</strong>
+              <p>${counts.ok} clear · ${counts.verify} to check · ${counts.missing} missing · Reading accuracy ${confPct}%</p>
             </div>
             ${overallBadge}
           </div>`;
 
           rawOcrHtml = `<details class="ocr-raw">
-            <summary>${KM.UI.icon('file-text', 14)}<span>Original OCR text</span><em>${rawLines ? `${rawLines} line${rawLines === 1 ? '' : 's'} read` : 'No text read'}</em></summary>
-            <pre>${esc(String(ext.rawText || '').trim() || 'No text was recognised in this image.')}</pre>
+            <summary>${KM.UI.icon('file-text', 14)}<span>Original receipt text</span><em>${rawLines ? `${rawLines} line${rawLines === 1 ? '' : 's'} read` : 'No text read'}</em></summary>
+            <pre>${esc(String(ext.rawText || '').trim() || 'No text was found in this image.')}</pre>
           </details>`;
 
-          engineLabel = `${KM.UI.icon('scan', 13)} Tesseract.js OCR + local rules · v${esc(d.parserVersion || '1.0.0')}`;
+          engineLabel = `${KM.UI.icon('scan', 13)} Processed on your device`;
         } else {
           detailGrid = `<div class="pv-grid">
             ${fieldBox('Transaction type', `<span class="pv-badge tone-${KM.UI.typeTone(d.type)}">${KM.UI.icon(KM.UI.typeIcon(d.type), 14)}${esc(typeLabel)}</span>`, { missing: missingMark('type') })}
@@ -1120,31 +1121,31 @@
         const reasonsHtml = d.needsConfirmation ? `<div class="safety-panel ${blocking ? 'has-blocking' : ''}">
           <div class="safety-head">
             <span class="safety-ico">${KM.UI.icon(blocking ? 'shield-alert' : 'shield', 21)}</span>
-            <div><span class="safety-kicker">SAFETY CONFIRMATION${blocking ? ' · RESOLVE BEFORE SAVING' : ''}</span><h3>${blocking ? 'Check these points before this touches your books' : 'Confirm before this touches your books'}</h3></div>
+            <div><span class="safety-kicker">${blocking ? 'PLEASE CORRECT THIS INFORMATION' : 'PLEASE REVIEW BEFORE SAVING'}</span><h3>${blocking ? 'Please correct this information before saving' : 'Please review before saving to your cashbook'}</h3></div>
             <span class="badge ${blocking ? 'badge-rose' : 'badge-amber'}">${reasonCount} check${reasonCount === 1 ? '' : 's'}</span>
           </div>
           <div class="safety-type-row">
-            <div><small>DETECTED TYPE</small><strong>${esc(typeLabel)}</strong></div>
-            <div><small>SUGGESTED INTERPRETATION</small><strong>${esc(d.suggestion)}</strong></div>
+            <div><small>TYPE</small><strong>${esc(typeLabel)}</strong></div>
+            <div><small>SUGGESTED RECORDING</small><strong>${esc(d.suggestion)}</strong></div>
           </div>
           <ul class="safety-reasons">
             ${d.confirmationReasons.map((r) => `<li class="${r.blocking ? 'is-blocking' : ''}">
               <span class="reason-ico">${KM.UI.icon(r.blocking ? 'alert-triangle' : 'info', 16)}</span>
-              <div><strong>${esc(r.title)}${r.blocking ? ' <em class="block-tag">Blocking</em>' : ''}</strong><p>${esc(r.message)}</p></div>
+              <div><strong>${esc(r.title)}${r.blocking ? ' <em class="block-tag">Please correct</em>' : ''}</strong><p>${esc(r.message)}</p></div>
             </li>`).join('')}
           </ul>
           <div class="impact-block">
-            <small>POTENTIAL FINANCIAL IMPACT · IF CONFIRMED</small>
+            <small>EFFECT ON YOUR BOOKS · IF CONFIRMED</small>
             <div class="impact-chips">${impactChipsHtml(d.impact, country, isImage && d.currencyMismatch ? d.currency : null)}</div>
-            ${isImage && d.currencyMismatch ? `<p class="impact-note">${KM.UI.icon('info', 13)} Shown in detected ${esc(d.currency)} (not converted to ${esc(KM.getCountry(country).currency)}). Resolve the currency mismatch before saving.</p>` : ''}
+            ${isImage && d.currencyMismatch ? `<p class="impact-note">${KM.UI.icon('info', 13)} Shown in the receipt’s ${esc(d.currency)} (not converted to ${esc(KM.getCountry(country).currency)}). The currency does not match this workspace — please correct this before saving.</p>` : ''}
           </div>
         </div>` : `<div class="clear-panel">
           <span class="clear-ico">${KM.UI.icon('check-circle', 20)}</span>
-          <div><strong>Clear record — ready for your confirmation</strong><p>Local rules extracted every essential field. You still decide before anything is posted to the cashbook.</p></div>
+          <div><strong>Everything looks clear — ready for your confirmation</strong><p>Every essential field was filled in. You still decide before anything is saved to your cashbook.</p></div>
         </div>`;
 
         const assumptionsHtml = d.assumptions && d.assumptions.length ? `<div class="assumption-box">
-          <strong>${KM.UI.icon('info', 15)} Assumptions surfaced</strong>
+          <strong>${KM.UI.icon('info', 15)} Assumptions made</strong>
           <ul>${d.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
         </div>` : '';
 
@@ -1158,7 +1159,7 @@
           ${extractionStatusHtml}
           ${reasonsHtml}
           <div class="pv-section-head">
-            <h3>Structured transaction preview</h3>
+            <h3>Transaction details</h3>
             <span class="pv-engine">${engineLabel}</span>
           </div>
           ${detailGrid}
@@ -1166,7 +1167,7 @@
           ${rawOcrHtml}
           <div class="se-review-foot">
             <div class="se-foot-left">
-              ${d.canConfirm ? `<span class="se-save-note">${KM.UI.icon('shield', 15)} Nothing is saved until you confirm.</span>` : `<span class="se-block-note">${KM.UI.icon('lock', 15)} Resolve the blocking check${d.blockingIssues.length === 1 ? '' : 's'} with Edit details before saving.</span>`}
+              ${d.canConfirm ? `<span class="se-save-note">${KM.UI.icon('shield', 15)} Nothing is saved until you confirm.</span>` : `<span class="se-block-note">${KM.UI.icon('lock', 15)} Please correct the highlighted item${d.blockingIssues.length === 1 ? '' : 's'} in Edit details before saving.</span>`}
             </div>
             <div class="se-foot-actions">
               <button type="button" class="btn btn-ghost" id="se-discard">Cancel</button>
@@ -1217,10 +1218,10 @@
         const originBlock = isImage
           ? `<div class="edit-image-row">
               ${imageUrl ? `<span class="edit-thumb"><img src="${esc(imageUrl)}" alt="Receipt being edited" /></span>` : ''}
-              <div class="edit-origin">Source image: <q>${esc(d.extraction.fileName || d.rawInput)}</q> · OCR confidence ${Math.round(Number(d.extraction.confidence) || 0)}%</div>
+              <div class="edit-origin">Source image: <q>${esc(d.extraction.fileName || d.rawInput)}</q> · Reading accuracy ${Math.round(Number(d.extraction.confidence) || 0)}%</div>
             </div>
             ${ocrNoticeHtml()}
-            ${d.currencyMismatch ? `<div class="se-mismatch-note">${KM.UI.icon('alert-triangle', 15)}<span><strong>Currency mismatch:</strong> the receipt shows ${esc(d.currency)} but this workspace records in ${esc(c.currency)}. KasMate never converts currencies silently — enter the amount in ${esc(c.currency)} below, or switch the country workspace.</span></div>` : ''}`
+            ${d.currencyMismatch ? `<div class="se-mismatch-note">${KM.UI.icon('alert-triangle', 15)}<span><strong>Currency does not match:</strong> the receipt shows ${esc(d.currency)} but this workspace records in ${esc(c.currency)}. KasMate never converts currencies automatically — enter the amount in ${esc(c.currency)} below, or switch the country workspace.</span></div>` : ''}`
           : `<div class="edit-origin">Original input: <q>${esc(d.rawInput)}</q></div>`;
         return `<form id="se-edit-form" class="se-edit" novalidate>
           <div class="se-stage-head">
@@ -1241,16 +1242,16 @@
             <label class="field"><span>Unit price (${c.currency})</span><input type="number" id="ef-price" min="0" step="any" value="${d.unitPrice !== null && d.unitPrice !== undefined ? esc(d.unitPrice) : ''}" placeholder="e.g. 20000" /></label>
             <label class="field"><span>Total amount (${c.currency}) <em>*</em></span><input type="number" id="ef-total" min="0" step="any" value="${d.total !== null && d.total !== undefined ? esc(d.total) : ''}" placeholder="Auto: qty × unit price" /></label>
             <div class="field span-3 field-check-row">
-              <label class="check-field" id="ef-tax-wrap"><input type="checkbox" id="ef-taxable" ${d.taxable ? 'checked' : ''} ${d.type === 'income' || d.type === 'refund' ? '' : 'disabled'} /><span><strong>Taxable sale</strong><small>Only applies to Sales and Refunds. ${country === 'US' ? 'US tax is not modelled in this demo.' : 'Subject to the configured demo rule.'}</small></span></label>
+              <label class="check-field" id="ef-tax-wrap"><input type="checkbox" id="ef-taxable" ${d.taxable ? 'checked' : ''} ${d.type === 'income' || d.type === 'refund' ? '' : 'disabled'} /><span><strong>Taxable sale</strong><small>Only applies to Sales and Refunds. ${country === 'US' ? 'US income tax is not modelled in this workspace.' : 'Subject to the illustrative tax rule.'}</small></span></label>
             </div>
             <label class="field span-3" id="ef-credit-wrap" hidden><span>Related open credit sale <em>*</em></span><select id="ef-related"></select><small class="field-hint" id="ef-credit-hint"></small></label>
             ${isImage && ((d.validation && !d.validation.ok) || (d.extraction.total && (d.extraction.total.inferred || d.extraction.total.ambiguous || d.extraction.total.value === null)) || (d.extraction.uncertainFields && d.extraction.uncertainFields.length))
-              ? `<div class="field span-3 field-check-row"><label class="check-field" id="ef-manual-wrap"><input type="checkbox" id="ef-manual-verify" ${d.manuallyVerified ? 'checked' : ''} /><span><strong>I manually verified the receipt</strong><small>I checked the flagged amounts, line items and uncertain OCR fields against the original receipt. Extracted values are not altered automatically.</small></span></label></div>` : ''}
+              ? `<div class="field span-3 field-check-row"><label class="check-field" id="ef-manual-wrap"><input type="checkbox" id="ef-manual-verify" ${d.manuallyVerified ? 'checked' : ''} /><span><strong>I checked the receipt totals myself</strong><small>I checked the flagged amounts, line items and unclear fields against the original receipt. Values read from the image are never changed automatically.</small></span></label></div>` : ''}
             <label class="field span-3"><span>Notes (optional)</span><input type="text" id="ef-notes" maxlength="500" value="${esc(d.notes || '')}" placeholder="Any context for your accountant" /></label>
           </div>
           <p class="se-inline-error" id="se-edit-error" hidden></p>
           <div class="se-review-foot">
-            <div class="se-foot-left"><span class="se-save-note">${KM.UI.icon('lock', 15)} Currency cannot be changed here. Switch the country workspace to record in another currency.</span></div>
+            <div class="se-foot-left"><span class="se-save-note">${KM.UI.icon('lock', 15)} Currency is fixed to this workspace. Switch country to record in another currency.</span></div>
             <div class="se-foot-actions">
               <button type="button" class="btn btn-ghost" id="se-edit-back">Back to preview</button>
               <button type="submit" class="btn btn-primary">${KM.UI.icon('check', 16)}<span>Save changes &amp; review</span></button>
@@ -1357,8 +1358,8 @@
           const d = draft;
           const isImage = d.origin === 'image' && Boolean(d.extraction);
           const defaultNotes = isImage
-            ? `Created with Smart Entry from a receipt image (Tesseract.js OCR + local rules, OCR confidence ${Math.round(Number(d.extraction.confidence) || 0)}%). Fields were reviewed before confirming.`
-            : 'Created with Smart Entry (local deterministic parser v1.0).';
+            ? `Added with Smart Entry from a receipt image (reading accuracy ${Math.round(Number(d.extraction.confidence) || 0)}%). Details were checked before confirming.`
+            : 'Added with Smart Entry.';
           const tx = KM.Transactions.add(state, {
             country, date: d.date, description: d.description, type: d.type, category: d.category,
             quantity: d.quantity, unitPrice: d.unitPrice, unit: d.unit, total: d.total, taxable: d.taxable,
@@ -1448,7 +1449,7 @@
         if (count) count.textContent = String(pending.length);
         if (!q) return;
         if (!pending.length) {
-          q.innerHTML = `<div class="queue-empty"><span>${KM.UI.icon('check-circle', 22)}</span><div><strong>All clear</strong><p>No transactions are waiting for safety confirmation in ${esc(c.name)}.</p></div></div>`;
+          q.innerHTML = `<div class="queue-empty"><span>${KM.UI.icon('check-circle', 22)}</span><div><strong>All clear</strong><p>No transactions are waiting for your confirmation in ${esc(c.name)}.</p></div></div>`;
           return;
         }
         q.innerHTML = `<div class="queue-list">${pending.map((t) => `<div class="queue-item">
