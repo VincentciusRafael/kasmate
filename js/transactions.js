@@ -27,7 +27,7 @@
     if (type === 'debt_payment' && pm === 'credit') pm = c.defaultPayment;
     const taxable = (type === 'income' || type === 'refund') ? Boolean(data.taxable) : false;
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(data.date)) ? data.date : KM.DateUtil.today();
-    return {
+    const tx = {
       id: data.id || KM.Storage.nextId(state, country),
       date, country, currency: c.currency, description: desc, category: KM.CATEGORY_BY_TYPE[type], type,
       quantity, unitPrice, unit: data.unit ? text(data.unit, 24) : null, total, taxable,
@@ -39,6 +39,34 @@
       needsConfirmationReason: data.needsConfirmationReason ? text(data.needsConfirmationReason, 400) : null,
       createdAt: data.createdAt || new Date().toISOString()
     };
+    if (Array.isArray(data.receiptItems) && data.receiptItems.length) {
+      tx.receiptItems = data.receiptItems.map((it, idx) => (
+        KM.ReceiptParser && typeof KM.ReceiptParser.serializeItem === 'function'
+          ? KM.ReceiptParser.serializeItem(it, idx)
+          : {
+            id: it.id || `ri-${idx + 1}`,
+            name: text(it.name || it.description, 120),
+            quantity: it.quantity === null || it.quantity === undefined || it.quantity === '' ? null : Number(it.quantity),
+            unitPrice: it.unitPrice === null || it.unitPrice === undefined || it.unitPrice === '' ? null : round2(Number(it.unitPrice)),
+            lineTotal: it.lineTotal === null || it.lineTotal === undefined || it.lineTotal === '' ? null : round2(Number(it.lineTotal)),
+            extractionStatus: ['verified', 'needs_review', 'missing'].includes(it.extractionStatus) ? it.extractionStatus : 'verified',
+            rawText: text(it.rawText, 220),
+            manuallyVerified: Boolean(it.manuallyVerified)
+          }
+      )).filter((it) => it.name);
+      if (!tx.receiptItems.length) delete tx.receiptItems;
+    }
+    if (data.receiptMeta && typeof data.receiptMeta === 'object') {
+      tx.receiptMeta = {
+        merchant: data.receiptMeta.merchant ? text(data.receiptMeta.merchant, 120) : null,
+        subtotal: data.receiptMeta.subtotal !== null && data.receiptMeta.subtotal !== undefined && Number.isFinite(Number(data.receiptMeta.subtotal)) ? round2(Number(data.receiptMeta.subtotal)) : null,
+        discount: data.receiptMeta.discount !== null && data.receiptMeta.discount !== undefined && Number.isFinite(Number(data.receiptMeta.discount)) ? round2(Number(data.receiptMeta.discount)) : null,
+        tax: data.receiptMeta.tax !== null && data.receiptMeta.tax !== undefined && Number.isFinite(Number(data.receiptMeta.tax)) ? round2(Number(data.receiptMeta.tax)) : null,
+        grandTotal: data.receiptMeta.grandTotal !== null && data.receiptMeta.grandTotal !== undefined && Number.isFinite(Number(data.receiptMeta.grandTotal)) ? round2(Number(data.receiptMeta.grandTotal)) : null,
+        paymentMethod: data.receiptMeta.paymentMethod ? text(data.receiptMeta.paymentMethod, 40) : null
+      };
+    }
+    return tx;
   }
 
   const Transactions = {

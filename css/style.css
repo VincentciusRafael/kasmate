@@ -2630,6 +2630,13 @@ html.reduce-motion .reveal-scroll, html.reduce-motion .view-ready .reveal-scroll
 .receipt-item-table tr:last-child td { border-bottom: 0; }
 .receipt-item-table th.ta-right, .receipt-item-table td.ta-right { text-align: right; white-space: nowrap; }
 .receipt-item-table td .pv-status { margin-left: 6px; }
+.ef-items-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--slate-600); }
+.ef-item-table input { width: 100%; height: 34px !important; padding: 0 8px !important; font-size: 12.5px !important; border-radius: 8px !important; }
+.ef-item-table .ef-item-qty { max-width: 72px; }
+.ef-item-table .ef-item-price, .ef-item-table .ef-item-total { max-width: 118px; }
+.ef-item-remove { width: 28px; height: 28px; color: var(--muted); }
+.ef-item-remove:hover { color: var(--rose-600); background: var(--rose-50); }
+.pv-status.tone-ok { background: var(--em-50); color: var(--em-700); }
 .receipt-summary { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: #F8FAFC; }
 .receipt-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 12.5px; color: var(--ink-2); }
 .receipt-summary-row strong { color: var(--ink-1); font-weight: 700; }
@@ -2662,9 +2669,124 @@ html.reduce-motion .reveal-scroll, html.reduce-motion .view-ready .reveal-scroll
 html.reduce-motion [data-spotlight] > .spot-layer { display: none !important; }
 
 .mobile-nav { display: none; }
-@keyframes kmSheetUp { from { transform: translateY(26px); opacity: .55; } to { transform: translateY(0); opacity: 1; } }
+@keyframes kmSheetUp { from { transform: translateY(100%); opacity: .9; } to { transform: translateY(0); opacity: 1; } }
+@keyframes kmSheetDown { from { transform: translateY(0); opacity: 1; } to { transform: translateY(100%); opacity: .85; } }
 @keyframes kmFadeIn { from { opacity: 0; } to { opacity: 1; } }
-body.sheet-open { overflow: hidden; }
+@keyframes kmFadeOut { from { opacity: 1; } to { opacity: 0; } }
+body.sheet-open { overflow: hidden; overscroll-behavior: none; }
+
+/* Featured Net Profit card emphasis (matches KasMate palette) */
+.kpi-card-featured {
+  background: linear-gradient(155deg, #FFFFFF 0%, #F0F7FF 100%);
+  border-color: rgba(59, 130, 246, .28);
+  box-shadow: var(--sh-sm), inset 0 2px 0 rgba(59, 130, 246, .45);
+}
+.kpi-card-featured::after {
+  background: radial-gradient(circle, rgba(59, 130, 246, .11), transparent 68%);
+}
+.kpi-dots { display: none; }
+
+/* Mobile horizontal scroll-snap carousel for Dashboard financial summary */
+@media (max-width: 767px) {
+  .kpi-carousel-wrap {
+    margin-inline: -16px;
+    overflow: hidden;
+  }
+  .dash-kpi-carousel {
+    display: flex !important;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 16px 10px;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 16px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
+    scrollbar-width: none;
+  }
+  .dash-kpi-carousel::-webkit-scrollbar { display: none; }
+  .dash-kpi-carousel > .kpi-card {
+    flex: 0 0 85vw;
+    width: 85vw;
+    max-width: 85vw;
+    min-width: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: normal;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 16px 16px 15px;
+    border-radius: 18px;
+  }
+  /* Never truncate monetary values on narrow mobile viewports */
+  .dash-kpi-carousel .kpi-value {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    font-size: clamp(20px, 5.8vw, 25px);
+    line-height: 1.18;
+    word-break: keep-all;
+    margin: 12px 0 8px;
+  }
+  .dash-kpi-carousel .kpi-foot {
+    margin-top: auto;
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .kpi-dots {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 2px 16px 4px;
+  }
+  .kpi-dot {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border-radius: 999px;
+    background: #CBD5E1;
+    border: 0;
+    transition: width .2s var(--ease), background .2s var(--ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .kpi-dot.is-active {
+    width: 20px;
+    background: var(--em-500);
+  }
+}
+
+.more-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 80; background: rgba(7, 13, 24, .52);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  animation: kmFadeIn .18s ease both;
+  transition: opacity .16s ease;
+}
+.more-sheet-backdrop.is-closing { animation: kmFadeOut .18s ease forwards; }
+.more-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 81;
+  width: 100%; max-width: 560px; margin: 0 auto; max-height: 86vh; overflow-y: auto;
+  overscroll-behavior: contain; touch-action: pan-y;
+  padding: 6px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: #FFFFFF; border-radius: 24px 24px 0 0;
+  box-shadow: 0 -28px 64px -28px rgba(2, 8, 16, .6);
+  animation: kmSheetUp .28s var(--ease) both;
+  transition: transform .2s var(--ease);
+  outline: none;
+  will-change: transform;
+}
+.more-sheet.is-dragging { animation: none; transition: none; }
+.more-sheet.is-closing { animation: kmSheetDown .2s var(--ease) forwards; }
+.more-grab-zone { padding: 4px 0 10px; touch-action: none; cursor: grab; }
+.more-grab { display: block; width: 40px; height: 4px; border-radius: 99px; background: #CBD5E1; margin: 0 auto; }
+@media (prefers-reduced-motion: reduce) {
+  .more-sheet, .more-sheet.is-closing, .more-sheet-backdrop, .more-sheet-backdrop.is-closing { animation: none !important; transition: none !important; }
+  .kpi-dot { transition: none !important; }
+}
 
 @media (max-width: 767px) {
   .sidebar { display: none; }
@@ -2742,21 +2864,6 @@ body.sheet-open { overflow: hidden; }
   body.kb-open .view-root { padding-bottom: 40px; }
 }
 
-.more-sheet-backdrop {
-  position: fixed; inset: 0; z-index: 80; background: rgba(7, 13, 24, .52);
-  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
-  animation: kmFadeIn .18s ease both;
-}
-.more-sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 81;
-  width: 100%; max-width: 560px; margin: 0 auto; max-height: 86vh; overflow-y: auto;
-  padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px));
-  background: #FFFFFF; border-radius: 24px 24px 0 0;
-  box-shadow: 0 -28px 64px -28px rgba(2, 8, 16, .6);
-  animation: kmSheetUp .26s var(--ease) both;
-  outline: none;
-}
-.more-grab { display: block; width: 38px; height: 4px; border-radius: 99px; background: #D7DFEA; margin: 2px auto 12px; }
 .more-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px 12px; }
 .more-kicker { font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--em-700); }
 .more-head h2 { margin-top: 1px; font-family: var(--font-display); font-size: 21px; font-weight: 800; letter-spacing: -.022em; color: var(--navy-900); line-height: 1.2; }

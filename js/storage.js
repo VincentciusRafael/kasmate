@@ -10,6 +10,27 @@
   function num(v, fallback) { const n = Number(v); return Number.isFinite(n) ? n : fallback; }
   function str(v, fallback) { return typeof v === 'string' ? v : fallback; }
 
+  function sanitizeReceiptItems(list) {
+    if (!Array.isArray(list) || !list.length) return null;
+    const out = list.map((it, idx) => {
+      if (!it || typeof it !== 'object') return null;
+      const name = String(it.name || it.description || '').trim().slice(0, 120);
+      if (!name) return null;
+      const quantity = it.quantity === null || it.quantity === undefined || it.quantity === '' ? null : Math.max(0, num(it.quantity, 0));
+      const unitPrice = it.unitPrice === null || it.unitPrice === undefined || it.unitPrice === '' ? null : Math.max(0, Math.round(num(it.unitPrice, 0) * 100) / 100);
+      const lineTotal = it.lineTotal === null || it.lineTotal === undefined || it.lineTotal === '' ? null : Math.max(0, Math.round(num(it.lineTotal, 0) * 100) / 100);
+      const ex = ['verified', 'needs_review', 'missing'].includes(it.extractionStatus) ? it.extractionStatus : 'verified';
+      return {
+        id: str(it.id, `ri-${idx + 1}`),
+        name, quantity, unitPrice, lineTotal,
+        extractionStatus: ex,
+        rawText: str(it.rawText, '').slice(0, 220),
+        manuallyVerified: Boolean(it.manuallyVerified)
+      };
+    }).filter(Boolean);
+    return out.length ? out : null;
+  }
+
   function sanitizeTransaction(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const country = KM.COUNTRIES[raw.country] ? raw.country : null;
@@ -25,7 +46,7 @@
     const status = raw.status === 'pending' ? 'pending' : 'confirmed';
     const pm = KM.PAYMENT_METHODS[raw.paymentMethod] ? raw.paymentMethod : c.defaultPayment;
     const category = KM.CATEGORIES.includes(raw.category) && raw.category === KM.CATEGORY_BY_TYPE[type] ? raw.category : KM.CATEGORY_BY_TYPE[type];
-    return {
+    const tx = {
       id: str(raw.id, `TX-${country}-${Date.now()}`),
       date,
       country,
@@ -50,6 +71,19 @@
       needsConfirmationReason: raw.needsConfirmationReason ? String(raw.needsConfirmationReason).slice(0, 400) : null,
       createdAt: str(raw.createdAt, new Date().toISOString())
     };
+    const rItems = sanitizeReceiptItems(raw.receiptItems);
+    if (rItems) tx.receiptItems = rItems;
+    if (raw.receiptMeta && typeof raw.receiptMeta === 'object') {
+      tx.receiptMeta = {
+        merchant: raw.receiptMeta.merchant ? String(raw.receiptMeta.merchant).slice(0, 120) : null,
+        subtotal: Number.isFinite(num(raw.receiptMeta.subtotal, NaN)) ? Math.round(num(raw.receiptMeta.subtotal, 0) * 100) / 100 : null,
+        discount: Number.isFinite(num(raw.receiptMeta.discount, NaN)) ? Math.round(num(raw.receiptMeta.discount, 0) * 100) / 100 : null,
+        tax: Number.isFinite(num(raw.receiptMeta.tax, NaN)) ? Math.round(num(raw.receiptMeta.tax, 0) * 100) / 100 : null,
+        grandTotal: Number.isFinite(num(raw.receiptMeta.grandTotal, NaN)) ? Math.round(num(raw.receiptMeta.grandTotal, 0) * 100) / 100 : null,
+        paymentMethod: raw.receiptMeta.paymentMethod ? String(raw.receiptMeta.paymentMethod).slice(0, 40) : null
+      };
+    }
+    return tx;
   }
 
   function sanitizeInvoice(raw) {

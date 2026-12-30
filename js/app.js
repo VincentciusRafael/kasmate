@@ -42,7 +42,10 @@
   let dropdownOpen = null;
   let heroHandle = null;
   let moreSheetOpen = false;
+  let moreSheetClosing = false;
   let moreSheetPrevFocus = null;
+  let moreSheetHistoryPushed = false;
+  let moreSheetCloseTimer = null;
 
   /* ------------------------------- Welcome hero ------------------------------ */
   function mountHero() {
@@ -487,8 +490,8 @@
     root.innerHTML = `
       <div class="more-sheet-backdrop" data-more-close></div>
       <section id="more-sheet" class="more-sheet" role="dialog" aria-modal="true" aria-labelledby="more-sheet-title" tabindex="-1">
-        <span class="more-grab" aria-hidden="true"></span>
-        <div class="more-head">
+        <div class="more-grab-zone" data-more-drag aria-hidden="true"><span class="more-grab"></span></div>
+        <div class="more-head" data-more-drag>
           <div><span class="more-kicker">${esc(state.settings.businessName)} · ${esc(c.currency)}</span><h2 id="more-sheet-title">More</h2></div>
           <button type="button" class="icon-btn more-close" data-more-close aria-label="Close menu">${KM.Icons.get('x', 18)}</button>
         </div>
@@ -501,13 +504,86 @@
       closeMoreSheet(true);
       navigate(id);
     }));
+    bindMoreSheetDrag($('#more-sheet'));
+  }
+
+  function bindMoreSheetDrag(sheet) {
+    if (!sheet) return;
+    let startY = 0;
+    let currentY = 0;
+    let startTime = 0;
+    let dragging = false;
+    let fromHandle = false;
+
+    const onStart = (e) => {
+      if (moreSheetClosing || !moreSheetOpen) return;
+      if (e.touches && e.touches.length !== 1) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target && target.closest('.more-close')) return;
+      fromHandle = Boolean(target && target.closest('[data-more-drag]'));
+      if (!fromHandle && sheet.scrollTop > 0) return;
+      startY = e.touches ? e.touches[0].clientY : e.clientY;
+      currentY = 0;
+      startTime = Date.now();
+      dragging = true;
+    };
+
+    const onMove = (e) => {
+      if (!dragging) return;
+      const y = e.touches ? e.touches[0].clientY : e.clientY;
+      const dy = y - startY;
+      if (dy <= 0) {
+        currentY = 0;
+        sheet.style.transform = '';
+        sheet.classList.remove('is-dragging');
+        if (!fromHandle) dragging = false;
+        return;
+      }
+      if (!fromHandle && sheet.scrollTop > 0) { dragging = false; return; }
+      currentY = dy;
+      sheet.classList.add('is-dragging');
+      sheet.style.transform = `translateY(${dy}px)`;
+      const backdrop = $('#more-sheet-root .more-sheet-backdrop');
+      if (backdrop) backdrop.style.opacity = String(Math.max(0.2, 1 - dy / 360));
+      if (e.cancelable) e.preventDefault();
+    };
+
+    const onEnd = () => {
+      if (!dragging) return;
+      dragging = false;
+      sheet.classList.remove('is-dragging');
+      const elapsed = Math.max(1, Date.now() - startTime);
+      const velocity = currentY / elapsed;
+      const shouldClose = currentY >= 92 || (currentY >= 42 && velocity >= 0.48);
+      const backdrop = $('#more-sheet-root .more-sheet-backdrop');
+      if (shouldClose) {
+        closeMoreSheet();
+      } else {
+        sheet.style.transform = '';
+        if (backdrop) backdrop.style.opacity = '';
+      }
+      currentY = 0;
+    };
+
+    sheet.addEventListener('touchstart', onStart, { passive: true });
+    sheet.addEventListener('touchmove', onMove, { passive: false });
+    sheet.addEventListener('touchend', onEnd, { passive: true });
+    sheet.addEventListener('touchcancel', onEnd, { passive: true });
   }
 
   function openMoreSheet() {
     if (moreSheetOpen) return;
+    if (moreSheetCloseTimer) { clearTimeout(moreSheetCloseTimer); moreSheetCloseTimer = null; }
+    moreSheetClosing = false;
     moreSheetPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     moreSheetOpen = true;
     closeDropdown();
+    try {
+      if (window.history && typeof window.history.pushState === 'function') {
+        window.history.pushState({ kmMoreSheet: true }, '');
+        moreSheetHistoryPushed = true;
+      }
+    } catch (_) { moreSheetHistoryPushed = false; }
     renderMoreSheet();
     renderMobileNav();
     document.body.classList.add('sheet-open');
@@ -515,27 +591,67 @@
     if (sheet) { try { sheet.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
   }
 
-  function closeMoreSheet(immediate) {
+  function closeMoreSheet(immediate, fromPopState) {
+    if (moreSheetCloseTimer) { clearTimeout(moreSheetCloseTimer); moreSheetCloseTimer = null; }
     const wasOpen = moreSheetOpen;
+    if (!wasOpen && !moreSheetClosing) {
+      document.body.classList.remove('sheet-open');
+      return;
+    }
+    const shouldPopHistory = moreSheetHistoryPushed && !fromPopState;
+    moreSheetHistoryPushed = false;
     moreSheetOpen = false;
     document.body.classList.remove('sheet-open');
-    renderMoreSheet();
-    if (!immediate) {
-      renderMobileNav();
-      if (wasOpen) {
-        const target = (moreSheetPrevFocus && document.contains(moreSheetPrevFocus))
-          ? moreSheetPrevFocus
-          : $('#mobile-nav [data-mnav="more"]');
-        if (target) { try { target.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+
+    const finish = () => {
+      moreSheetClosing = false;
+      renderMoreSheet();
+      if (!immediate) {
+        renderMobileNav();
+        if (wasOpen) {
+          const target = (moreSheetPrevFocus && document.contains(moreSheetPrevFocus))
+            ? moreSheetPrevFocus
+            : $('#mobile-nav [data-mnav="more"]');
+          if (target) { try { target.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+        }
       }
+      moreSheetPrevFocus = null;
+    };
+
+    if (shouldPopHistory) {
+      try {
+        if (window.history && window.history.state && window.history.state.kmMoreSheet) {
+          window.history.back();
+        }
+      } catch (_) { /* ignore */ }
     }
-    moreSheetPrevFocus = null;
+
+    const sheet = $('#more-sheet');
+    const reduced = document.documentElement.classList.contains('reduce-motion') ||
+      (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (immediate || !sheet || reduced) {
+      finish();
+      return;
+    }
+    moreSheetClosing = true;
+    sheet.classList.add('is-closing');
+    const backdrop = $('#more-sheet-root .more-sheet-backdrop');
+    if (backdrop) backdrop.classList.add('is-closing');
+    renderMobileNav();
+    moreSheetCloseTimer = setTimeout(() => {
+      moreSheetCloseTimer = null;
+      finish();
+    }, 200);
   }
 
   /* -------------------------------- Global init ------------------------------ */
   function bindGlobal() {
     const overlay = $('#sidebar-overlay');
     if (overlay) overlay.addEventListener('click', closeDrawer);
+
+    window.addEventListener('popstate', () => {
+      if (moreSheetOpen) closeMoreSheet(false, true);
+    });
 
     document.addEventListener('click', (e) => {
       if (!dropdownOpen) return;

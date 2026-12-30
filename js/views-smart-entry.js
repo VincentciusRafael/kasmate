@@ -257,9 +257,26 @@
     /* Receipt arithmetic is re-checked against edited values; discrepancies are
      * never silently corrected. Explicit manual verification can resolve them. */
     if (isImage && draft.extraction) {
-      const v = KM.ImageProcessor.revalidateAmounts(draft, { total: d.total });
+      if (Array.isArray(editedFields.receiptItems)) {
+        d.receiptItems = editedFields.receiptItems;
+        d.extraction = Object.assign({}, draft.extraction, { items: editedFields.receiptItems });
+        if (editedFields.receiptItems.length) {
+          const sumLines = round2(editedFields.receiptItems.reduce((s, it) => s + (Number(it.lineTotal) || 0), 0));
+          d.subtotal = sumLines;
+          const totalUnits = editedFields.receiptItems.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+          if (editedFields.receiptItems.length === 1) {
+            d.quantity = editedFields.receiptItems[0].quantity;
+            d.unitPrice = editedFields.receiptItems[0].unitPrice;
+          } else {
+            d.quantity = totalUnits > 0 ? totalUnits : null;
+            const prices = Array.from(new Set(editedFields.receiptItems.map((it) => it.unitPrice)));
+            d.unitPrice = prices.length === 1 ? prices[0] : null;
+          }
+        }
+      }
+      const v = KM.ImageProcessor.revalidateAmounts(d, { total: d.total, subtotal: d.subtotal });
       d.validation = v;
-      d.extraction = Object.assign({}, draft.extraction, { validation: v });
+      d.extraction = Object.assign({}, d.extraction, { validation: v });
       if (!v.ok) {
         const msg = v.discrepancies.map((x) => x.message).join(' ');
         if (d.manuallyVerified) {
@@ -1019,14 +1036,20 @@
           const rawLines = String(ext.rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).length;
           const itemRowsHtml = rItems.length ? `<div class="pv-item-list">
             <table class="receipt-item-table">
-              <thead><tr><th>Item</th><th class="ta-right">Qty</th><th class="ta-right">Unit price</th><th class="ta-right">Line total</th></tr></thead>
+              <thead><tr><th>Item</th><th class="ta-right">Qty</th><th class="ta-right">Unit price</th><th class="ta-right">Line total</th><th>Status</th></tr></thead>
               <tbody>${rItems.map((it) => {
                 const meta = it._meta || {};
-                const badge = meta.status === 'verify' ? '<span class="pv-status tone-verify" title="Verify this line">Verify</span>' : '';
-                return `<tr><td>${esc(it.name || it.description || '—')} ${badge}</td>
-                  <td class="ta-right num">${+Number(it.quantity).toFixed(3)}</td>
-                  <td class="ta-right num">${displayMoney(it.unitPrice)}</td>
-                  <td class="ta-right num">${displayMoney(it.lineTotal !== null && it.lineTotal !== undefined ? it.lineTotal : Number(it.quantity) * Number(it.unitPrice))}</td></tr>`;
+                const exStatus = it.extractionStatus || (meta.status === 'verify' ? 'needs_review' : 'verified');
+                const badge = exStatus === 'missing'
+                  ? '<span class="pv-status tone-missing">Missing information</span>'
+                  : exStatus === 'needs_review'
+                    ? '<span class="pv-status tone-verify">Needs review</span>'
+                    : '<span class="pv-status tone-ok">Verified</span>';
+                return `<tr><td>${esc(it.name || it.description || '—')}</td>
+                  <td class="ta-right num">${it.quantity !== null && it.quantity !== undefined ? +Number(it.quantity).toFixed(3) : '—'}</td>
+                  <td class="ta-right num">${it.unitPrice !== null && it.unitPrice !== undefined ? displayMoney(it.unitPrice) : '—'}</td>
+                  <td class="ta-right num">${it.lineTotal !== null && it.lineTotal !== undefined ? displayMoney(it.lineTotal) : '—'}</td>
+                  <td>${badge}</td></tr>`;
               }).join('')}</tbody>
             </table>
           </div>` : '';
@@ -1245,6 +1268,22 @@
               <label class="check-field" id="ef-tax-wrap"><input type="checkbox" id="ef-taxable" ${d.taxable ? 'checked' : ''} ${d.type === 'income' || d.type === 'refund' ? '' : 'disabled'} /><span><strong>Taxable sale</strong><small>Only applies to Sales and Refunds. ${country === 'US' ? 'US income tax is not modelled in this workspace.' : 'Subject to the illustrative tax rule.'}</small></span></label>
             </div>
             <label class="field span-3" id="ef-credit-wrap" hidden><span>Related open credit sale <em>*</em></span><select id="ef-related"></select><small class="field-hint" id="ef-credit-hint"></small></label>
+            ${isImage ? `<div class="field span-3">
+              <div class="ef-items-head"><span>Receipt line items (each row has Qty, Unit Price &amp; Line Total)</span><button type="button" class="btn btn-ghost btn-sm" id="ef-add-item">${KM.UI.icon('plus', 14)} Add item</button></div>
+              <div class="pv-item-list">
+                <table class="receipt-item-table ef-item-table">
+                  <thead><tr><th>Item</th><th class="ta-right">Qty</th><th class="ta-right">Unit price (${c.currency})</th><th class="ta-right">Line total (${c.currency})</th><th></th></tr></thead>
+                  <tbody id="ef-items-body">${(d.receiptItems || []).map((it, idx) => `<tr data-ef-item-row="${idx}" data-item-id="${esc(it.id || '')}" data-raw-text="${esc(it.rawText || '')}">
+                    <td><input type="text" class="ef-item-name" maxlength="120" value="${esc(it.name || it.description || '')}" placeholder="Item name" /></td>
+                    <td><input type="number" class="ef-item-qty num ta-right" min="0" step="any" value="${it.quantity !== null && it.quantity !== undefined ? esc(it.quantity) : ''}" /></td>
+                    <td><input type="number" class="ef-item-price num ta-right" min="0" step="any" value="${it.unitPrice !== null && it.unitPrice !== undefined ? esc(it.unitPrice) : ''}" /></td>
+                    <td><input type="number" class="ef-item-total num ta-right" min="0" step="any" value="${it.lineTotal !== null && it.lineTotal !== undefined ? esc(it.lineTotal) : ''}" /></td>
+                    <td><button type="button" class="icon-btn ef-item-remove" aria-label="Remove item">${KM.UI.icon('x', 14)}</button></td>
+                  </tr>`).join('')}</tbody>
+                </table>
+              </div>
+              <small class="field-hint" id="ef-items-sum-hint"></small>
+            </div>` : ''}
             ${isImage && ((d.validation && !d.validation.ok) || (d.extraction.total && (d.extraction.total.inferred || d.extraction.total.ambiguous || d.extraction.total.value === null)) || (d.extraction.uncertainFields && d.extraction.uncertainFields.length))
               ? `<div class="field span-3 field-check-row"><label class="check-field" id="ef-manual-wrap"><input type="checkbox" id="ef-manual-verify" ${d.manuallyVerified ? 'checked' : ''} /><span><strong>I checked the receipt totals myself</strong><small>I checked the flagged amounts, line items and unclear fields against the original receipt. Values read from the image are never changed automatically.</small></span></label></div>` : ''}
             <label class="field span-3"><span>Notes (optional)</span><input type="text" id="ef-notes" maxlength="500" value="${esc(d.notes || '')}" placeholder="Any context for your accountant" /></label>
@@ -1323,6 +1362,62 @@
         customer.addEventListener('input', () => { if (typeSel.value === 'debt_payment') populateCreditSelect(''); });
         onType();
         deriveTotal();
+
+        // Editable receipt line-item table bindings
+        const itemsBody = comp.querySelector('#ef-items-body');
+        const itemsSumHint = comp.querySelector('#ef-items-sum-hint');
+        const updateItemsHint = () => {
+          if (!itemsBody || !itemsSumHint) return;
+          const rows = Array.from(itemsBody.querySelectorAll('tr'));
+          if (!rows.length) { itemsSumHint.textContent = 'No line items. Click “Add item” to record individual products.'; return; }
+          let sum = 0; let mismatches = 0;
+          rows.forEach((tr) => {
+            const q = Number((tr.querySelector('.ef-item-qty') || {}).value);
+            const p = Number((tr.querySelector('.ef-item-price') || {}).value);
+            const lt = Number((tr.querySelector('.ef-item-total') || {}).value);
+            if (Number.isFinite(lt)) sum += lt;
+            if (Number.isFinite(q) && Number.isFinite(p) && Number.isFinite(lt) && Math.abs(q * p - lt) > Math.max(0.01, Math.abs(lt) * 0.005)) mismatches += 1;
+          });
+          itemsSumHint.textContent = `Line items subtotal: ${money(round2(sum), country)}${mismatches ? ` · ${mismatches} item${mismatches === 1 ? '' : 's'} need review (Qty × Unit Price ≠ Line Total)` : ''}`;
+        };
+        const bindItemRow = (tr) => {
+          if (!tr) return;
+          const qInp = tr.querySelector('.ef-item-qty');
+          const pInp = tr.querySelector('.ef-item-price');
+          const tInp = tr.querySelector('.ef-item-total');
+          const rem = tr.querySelector('.ef-item-remove');
+          const recalc = () => {
+            if (tInp && tInp.dataset.manualTotal === '1') { updateItemsHint(); return; }
+            const qv = qInp.value.trim(); const pv = pInp.value.trim();
+            if (qv !== '' && pv !== '' && Number.isFinite(Number(qv)) && Number.isFinite(Number(pv))) {
+              tInp.value = String(round2(Number(qv) * Number(pv)));
+            }
+            updateItemsHint();
+          };
+          if (qInp) qInp.addEventListener('input', recalc);
+          if (pInp) pInp.addEventListener('input', recalc);
+          if (tInp) tInp.addEventListener('input', () => { tInp.dataset.manualTotal = '1'; updateItemsHint(); });
+          if (rem) rem.addEventListener('click', () => { tr.remove(); updateItemsHint(); });
+        };
+        if (itemsBody) {
+          Array.from(itemsBody.querySelectorAll('tr')).forEach(bindItemRow);
+          updateItemsHint();
+          const addBtn = comp.querySelector('#ef-add-item');
+          if (addBtn) addBtn.addEventListener('click', () => {
+            const tr = document.createElement('tr');
+            tr.dataset.efItemRow = String(Date.now());
+            tr.innerHTML = `<td><input type="text" class="ef-item-name" maxlength="120" value="" placeholder="Item name" /></td>
+              <td><input type="number" class="ef-item-qty num ta-right" min="0" step="any" value="1" /></td>
+              <td><input type="number" class="ef-item-price num ta-right" min="0" step="any" value="" /></td>
+              <td><input type="number" class="ef-item-total num ta-right" min="0" step="any" value="" /></td>
+              <td><button type="button" class="icon-btn ef-item-remove" aria-label="Remove item">${KM.UI.icon('x', 14)}</button></td>`;
+            itemsBody.appendChild(tr);
+            bindItemRow(tr);
+            updateItemsHint();
+            const nameInp = tr.querySelector('.ef-item-name');
+            if (nameInp) nameInp.focus();
+          });
+        }
         comp.querySelector('#se-edit-back').addEventListener('click', () => { stage = 'review'; renderComposer(); });
 
         form.addEventListener('submit', (e) => {
@@ -1346,6 +1441,31 @@
           if (merchantEl) fields.merchant = merchantEl.value.trim() || null;
           const manualEl = comp.querySelector('#ef-manual-verify');
           if (manualEl) fields.manuallyVerified = manualEl.checked;
+          if (itemsBody && itemsBody.querySelectorAll) {
+            const editedRows = Array.from(itemsBody.querySelectorAll('tr'));
+            if (editedRows.length || (draft.receiptItems && draft.receiptItems.length)) {
+              fields.receiptItems = editedRows.map((tr, idx) => {
+                const name = ((tr.querySelector('.ef-item-name') || {}).value || '').trim();
+                const qRaw = ((tr.querySelector('.ef-item-qty') || {}).value || '').trim();
+                const pRaw = ((tr.querySelector('.ef-item-price') || {}).value || '').trim();
+                const tRaw = ((tr.querySelector('.ef-item-total') || {}).value || '').trim();
+                const q = qRaw === '' ? null : Number(qRaw);
+                const p = pRaw === '' ? null : round2(Number(pRaw));
+                const lt = tRaw === '' ? null : round2(Number(tRaw));
+                const consistent = q !== null && p !== null && lt !== null && Math.abs(q * p - lt) <= Math.max(0.01, Math.abs(lt) * 0.005);
+                return {
+                  id: tr.dataset.itemId || `ri-edit-${idx + 1}`,
+                  name,
+                  quantity: q,
+                  unitPrice: p,
+                  lineTotal: lt,
+                  rawText: tr.dataset.rawText || '',
+                  manuallyVerified: Boolean(manualEl && manualEl.checked) || consistent,
+                  extractionStatus: (q === null || p === null || lt === null) ? 'missing' : (consistent ? 'verified' : 'needs_review')
+                };
+              }).filter((it) => it.name);
+            }
+          }
           draft = rebuildAfterEdit(draft, state, country, fields);
           stage = 'review';
           renderComposer();
@@ -1360,14 +1480,26 @@
           const defaultNotes = isImage
             ? `Added with Smart Entry from a receipt image (reading accuracy ${Math.round(Number(d.extraction.confidence) || 0)}%). Details were checked before confirming.`
             : 'Added with Smart Entry.';
-          const tx = KM.Transactions.add(state, {
+          const payload = {
             country, date: d.date, description: d.description, type: d.type, category: d.category,
             quantity: d.quantity, unitPrice: d.unitPrice, unit: d.unit, total: d.total, taxable: d.taxable,
             paymentMethod: d.paymentMethod, customer: d.customer, relatedTransactionId: d.relatedTransactionId,
             subcategory: d.subcategory, incoterm: d.incoterm, sourceText: d.rawInput, status: 'confirmed',
             needsConfirmationReason: d.needsConfirmation ? d.confirmationReasons.map((r) => r.title).join('; ') : null,
             notes: d.notes || defaultNotes
-          });
+          };
+          if (isImage && Array.isArray(d.receiptItems) && d.receiptItems.length) {
+            payload.receiptItems = d.receiptItems.map((it, idx) => KM.ReceiptParser.serializeItem(it, idx));
+            payload.receiptMeta = {
+              merchant: d.merchant || null,
+              subtotal: d.subtotal !== undefined ? d.subtotal : null,
+              discount: d.discount !== undefined ? d.discount : null,
+              tax: d.tax !== undefined ? d.tax : null,
+              grandTotal: d.total !== undefined ? d.total : null,
+              paymentMethod: d.paymentMethod || null
+            };
+          }
+          const tx = KM.Transactions.add(state, payload);
           saved = { tx, draft: d };
           cancelOcr();
           clearImage();

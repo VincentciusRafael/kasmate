@@ -346,21 +346,58 @@
       .slice(0, 80);
   }
 
+  let itemSeq = 0;
+  function nextItemId(lineIndex) {
+    itemSeq += 1;
+    return `ri-${lineIndex !== null && lineIndex !== undefined ? lineIndex : 'm'}-${itemSeq}`;
+  }
+
+  function extractionStatusFrom(status, qty, unitPrice, lineTotal) {
+    if (qty === null || qty === undefined || unitPrice === null || unitPrice === undefined || lineTotal === null || lineTotal === undefined) return 'missing';
+    if (status === 'verify' || status === 'needs_review') return 'needs_review';
+    return 'verified';
+  }
+
+  function serializeItem(it, idx) {
+    const meta = (it && it._meta) || {};
+    const qty = it && it.quantity !== null && it.quantity !== undefined && it.quantity !== '' ? Number(it.quantity) : null;
+    const unitPrice = it && it.unitPrice !== null && it.unitPrice !== undefined && it.unitPrice !== '' ? Number(it.unitPrice) : null;
+    const lineTotal = it && it.lineTotal !== null && it.lineTotal !== undefined && it.lineTotal !== '' ? Number(it.lineTotal) : null;
+    const rawStatus = it && it.extractionStatus ? it.extractionStatus : (meta.status || 'ok');
+    return {
+      id: (it && it.id) || nextItemId(idx),
+      name: String(it && (it.name || it.description) || '').trim().slice(0, 120),
+      quantity: Number.isFinite(qty) ? qty : null,
+      unitPrice: Number.isFinite(unitPrice) ? round2(unitPrice) : null,
+      lineTotal: Number.isFinite(lineTotal) ? round2(lineTotal) : null,
+      extractionStatus: extractionStatusFrom(rawStatus, qty, unitPrice, lineTotal),
+      rawText: String((it && it.rawText) || meta.raw || '').slice(0, 220),
+      manuallyVerified: Boolean(it && it.manuallyVerified)
+    };
+  }
+
   function makeItem(data) {
     const item = { name: data.name, quantity: data.quantity, unitPrice: data.unitPrice, lineTotal: data.lineTotal };
-    Object.defineProperty(item, '_meta', {
-      value: {
-        raw: data.raw || '',
-        lineIndex: data.lineIndex,
-        explicitQty: Boolean(data.explicitQty),
-        consistent: data.consistent !== false,
-        currency: data.currency || null,
-        status: data.status || 'ok',
-        note: data.note || ''
-      },
-      enumerable: false,
-      configurable: true
+    const status = data.status || 'ok';
+    const exStatus = data.extractionStatus || extractionStatusFrom(status, data.quantity, data.unitPrice, data.lineTotal);
+    const meta = {
+      raw: data.raw || '',
+      lineIndex: data.lineIndex,
+      explicitQty: Boolean(data.explicitQty),
+      consistent: data.consistent !== false,
+      currency: data.currency || null,
+      status,
+      note: data.note || ''
+    };
+    Object.defineProperty(item, '_meta', { value: meta, enumerable: false, configurable: true });
+    Object.defineProperty(item, 'id', { value: data.id || nextItemId(data.lineIndex), enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(item, 'rawText', { value: data.rawText || data.raw || '', enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(item, 'manuallyVerified', { value: Boolean(data.manuallyVerified), enumerable: false, configurable: true, writable: true });
+    Object.defineProperty(item, 'extractionStatus', {
+      get() { return this.manuallyVerified ? 'verified' : extractionStatusFrom(meta.status, this.quantity, this.unitPrice, this.lineTotal); },
+      enumerable: false, configurable: true
     });
+    void exStatus;
     return item;
   }
 
@@ -496,11 +533,28 @@
     return out;
   }
 
+  function scoreItemStrategy(items, printedSubtotal) {
+    if (!items || !items.length) return -1;
+    let score = items.length * 2;
+    let sum = 0;
+    items.forEach((it) => {
+      const m = it._meta || {};
+      if (m.consistent !== false) score += 2;
+      if (m.explicitQty) score += 1;
+      if (Number.isFinite(Number(it.lineTotal))) sum += Number(it.lineTotal);
+    });
+    if (printedSubtotal !== null && printedSubtotal !== undefined && approx(sum, printedSubtotal)) {
+      score += 10;
+    }
+    return score;
+  }
+
   function extractItems(cleanText, opts) {
     opts = opts || {};
+    const printedSubtotal = opts.printedSubtotal !== undefined ? opts.printedSubtotal : null;
     const bboxLines = reconstructBboxLines(opts.ocrLines);
+    const bboxItems = [];
     if (bboxLines.length) {
-      const bboxItems = [];
       for (let i = 0; i < bboxLines.length; i++) {
         const line = bboxLines[i].text;
         if (!line) continue;
@@ -510,11 +564,10 @@
         const item = parseItemLine(line, bboxLines[i].lineIndex, { fromBbox: true });
         if (item) bboxItems.push(item);
       }
-      if (bboxItems.length) return bboxItems;
     }
 
     const lines = String(cleanText || '').split('\n');
-    const items = [];
+    const textItems = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim();
       if (!line) continue;
@@ -522,7 +575,14 @@
       const kind = classifyLine(line, amounts);
       if (kind !== 'item' || !amounts.length) continue;
       const item = parseItemLine(line, i);
-      if (item) items.push(item);
+      if (item) textItems.push(item);
+    }
+    // Compare independent extraction strategies instead of blindly preferring bbox.
+    let items = textItems;
+    if (bboxItems.length) {
+      const sBbox = scoreItemStrategy(bboxItems, printedSubtotal);
+      const sText = scoreItemStrategy(textItems, printedSubtotal);
+      items = sBbox >= sText ? bboxItems : textItems;
     }
     // Conservative fallback for OCR that splits an item name and its amount onto two lines.
     if (!items.length) {
@@ -974,8 +1034,11 @@
     opts = opts || {};
     const country = KM.COUNTRIES[opts.country] ? opts.country : 'ID';
     const cleanText = normalizeText(text);
-    const items = extractItems(cleanText, { ocrLines: (opts.ocrMeta && opts.ocrMeta.lines) || [] });
     const summary = extractSummary(cleanText, country);
+    const items = extractItems(cleanText, {
+      ocrLines: (opts.ocrMeta && opts.ocrMeta.lines) || [],
+      printedSubtotal: summary.subtotal ? summary.subtotal.value : null
+    });
     const receipt = {
       cleanText,
       country,
@@ -1046,6 +1109,7 @@
     classify,
     validate,
     assessConfidence,
+    serializeItem,
     parse
   };
 })();

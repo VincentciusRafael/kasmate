@@ -113,28 +113,36 @@
         })}
         ${pendingBanner}
 
-        <section class="kpi-grid" aria-label="Financial summary for ${U().esc(sum.periodLabel)}">
-          ${kpiCard({
-            label: 'Total business revenue', icon: 'trending-up', tone: 'emerald', value: sum.revenue, country, className: 'enter-up',
-            chip: `${sum.metrics.salesCount} sale${sum.metrics.salesCount === 1 ? '' : 's'}`,
-            foot: `Net margin <strong>${sum.marginPct.toFixed(1)}%</strong> · ${U().esc(sum.periodLabel.toLowerCase())}${sum.refunds > 0 ? ` · after ${F().money(sum.refunds, country)} refunds` : ''}`
-          })}
-          ${kpiCard({
-            label: 'Total expenses', icon: 'arrow-down-left', tone: 'slate', value: sum.expenses, country, className: 'enter-up',
-            chip: `${sum.metrics.expensesCount} entr${sum.metrics.expensesCount === 1 ? 'y' : 'ies'}`,
-            foot: `<strong>${sum.metrics.expenseRatioPct.toFixed(1)}%</strong> of revenue · excludes personal withdrawals`
-          })}
-          ${kpiCard({
-            label: 'Net profit', icon: 'wallet', tone: 'blue', value: sum.netProfit, country, className: 'enter-up',
-            chip: sum.netProfit >= 0 ? 'Profitable' : 'Loss', chipClass: sum.netProfit >= 0 ? 'chip-up' : 'chip-down',
-            foot: `Revenue − refunds − business expenses · ${U().esc(sum.periodLabel.toLowerCase())}`
-          })}
-          ${kpiCard({
-            label: 'Available business cash', icon: 'landmark', tone: 'navy', value: sum.availableCash, country, className: 'enter-up',
-            chip: 'All-time balance',
-            foot: `Confirmed cash movements only${receivableNote}${sum.pendingCount ? ' · pending excluded' : ''}`
-          })}
-        </section>
+        <div class="kpi-carousel-wrap">
+          <section class="kpi-grid dash-kpi-carousel" id="dash-kpi-carousel" aria-label="Financial summary for ${U().esc(sum.periodLabel)}">
+            ${kpiCard({
+              label: 'Total business revenue', icon: 'trending-up', tone: 'emerald', value: sum.revenue, country, className: 'enter-up',
+              chip: `${sum.metrics.salesCount} sale${sum.metrics.salesCount === 1 ? '' : 's'}`,
+              foot: `Net margin <strong>${sum.marginPct.toFixed(1)}%</strong> · ${U().esc(sum.periodLabel.toLowerCase())}${sum.refunds > 0 ? ` · after ${F().money(sum.refunds, country)} refunds` : ''}`
+            })}
+            ${kpiCard({
+              label: 'Total expenses', icon: 'arrow-down-left', tone: 'slate', value: sum.expenses, country, className: 'enter-up',
+              chip: `${sum.metrics.expensesCount} entr${sum.metrics.expensesCount === 1 ? 'y' : 'ies'}`,
+              foot: `<strong>${sum.metrics.expenseRatioPct.toFixed(1)}%</strong> of revenue · excludes personal withdrawals`
+            })}
+            ${kpiCard({
+              label: 'Net profit', icon: 'wallet', tone: 'blue', value: sum.netProfit, country, className: 'enter-up kpi-card-featured',
+              chip: sum.netProfit >= 0 ? 'Profitable' : 'Loss', chipClass: sum.netProfit >= 0 ? 'chip-up' : 'chip-down',
+              foot: `Revenue − refunds − business expenses · ${U().esc(sum.periodLabel.toLowerCase())}`
+            })}
+            ${kpiCard({
+              label: 'Available business cash', icon: 'landmark', tone: 'navy', value: sum.availableCash, country, className: 'enter-up',
+              chip: 'All-time balance',
+              foot: `Confirmed cash movements only${receivableNote}${sum.pendingCount ? ' · pending excluded' : ''}`
+            })}
+          </section>
+          <div class="kpi-dots" role="tablist" aria-label="Financial summary cards">
+            <button type="button" class="kpi-dot is-active" role="tab" aria-selected="true" aria-label="Card 1 of 4: Total business revenue" data-kpi-dot="0"></button>
+            <button type="button" class="kpi-dot" role="tab" aria-selected="false" aria-label="Card 2 of 4: Total expenses" data-kpi-dot="1"></button>
+            <button type="button" class="kpi-dot" role="tab" aria-selected="false" aria-label="Card 3 of 4: Net profit" data-kpi-dot="2"></button>
+            <button type="button" class="kpi-dot" role="tab" aria-selected="false" aria-label="Card 4 of 4: Available business cash" data-kpi-dot="3"></button>
+          </div>
+        </div>
 
         <section class="dash-grid">
           <article class="card cash-health-card span-5 reveal-scroll spotlight-card state-${health.level}" id="cash-health-card" data-spotlight>
@@ -275,10 +283,55 @@
       }));
       root.querySelectorAll('.tx-row[data-tx-id]').forEach((row) => row.addEventListener('click', () => KM.App.openTransactionDetail(row.dataset.txId)));
 
+      // Mobile KPI carousel pagination sync (no autoplay, no forced scrolling)
+      const kpiTrack = root.querySelector('#dash-kpi-carousel');
+      const kpiDots = Array.from(root.querySelectorAll('[data-kpi-dot]'));
+      let kpiRaf = 0;
+      const setActiveDot = (idx) => {
+        kpiDots.forEach((d, i) => {
+          const active = i === idx;
+          d.classList.toggle('is-active', active);
+          d.setAttribute('aria-selected', String(active));
+        });
+      };
+      const syncKpiDot = () => {
+        kpiRaf = 0;
+        if (!kpiTrack || !kpiDots.length) return;
+        const cards = Array.from(kpiTrack.querySelectorAll('.kpi-card'));
+        if (!cards.length) return;
+        const trackRect = kpiTrack.getBoundingClientRect();
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        cards.forEach((card, i) => {
+          const dist = Math.abs(card.getBoundingClientRect().left - trackRect.left);
+          if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+        });
+        setActiveDot(bestIdx);
+      };
+      const onKpiScroll = () => {
+        if (!kpiRaf) kpiRaf = requestAnimationFrame(syncKpiDot);
+      };
+      if (kpiTrack && kpiDots.length) {
+        kpiTrack.addEventListener('scroll', onKpiScroll, { passive: true });
+        kpiDots.forEach((dot) => {
+          dot.addEventListener('click', () => {
+            const idx = Number(dot.dataset.kpiDot);
+            const card = kpiTrack.querySelectorAll('.kpi-card')[idx];
+            if (!card) return;
+            const reduced = document.documentElement.classList.contains('reduce-motion') ||
+              (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+            kpiTrack.scrollTo({ left: card.offsetLeft - kpiTrack.offsetLeft, behavior: reduced ? 'auto' : 'smooth' });
+            setActiveDot(idx);
+          });
+        });
+      }
+
       KM.Motion.enterView(root);
       KM.Motion.observeReveals(root);
 
       return function cleanup() {
+        if (kpiTrack) kpiTrack.removeEventListener('scroll', onKpiScroll);
+        if (kpiRaf) { cancelAnimationFrame(kpiRaf); kpiRaf = 0; }
         if (chartHandle || KM.Charts) { /* chart instance cleared by id */ }
         KM.Charts.destroy('dashboard-chart');
         if (healthHandle) { healthHandle.dispose(); healthHandle = null; }
