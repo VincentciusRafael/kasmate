@@ -121,8 +121,8 @@
     const authTheme = $('#auth-theme-toggle');
     if (authTheme) authTheme.addEventListener('click', toggleTheme);
 
-    // One-time initial-load entrance animation for branding + auth card
-    if (!authEntrancePlayed && !welcome.classList.contains('is-hidden')) {
+    // One-time initial-load entrance animation for branding + auth card (skipped when launch curtain runs)
+    if (!authEntrancePlayed && !welcome.classList.contains('is-hidden') && !document.documentElement.classList.contains('is-launching')) {
       authEntrancePlayed = true;
       const reduced = document.documentElement.classList.contains('reduce-motion') ||
         (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -836,6 +836,35 @@
     });
   }
 
+  let launchCurtainPlayed = false;
+  function runLaunchCurtain() {
+    const curtain = $('#launch-curtain');
+    if (launchCurtainPlayed) {
+      if (curtain) curtain.remove();
+      document.documentElement.classList.remove('is-launching', 'is-revealing');
+      return;
+    }
+    launchCurtainPlayed = true;
+    const reduced = document.documentElement.classList.contains('reduce-motion') ||
+      (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!curtain || reduced) {
+      if (curtain) curtain.remove();
+      document.documentElement.classList.remove('is-launching', 'is-revealing');
+      return;
+    }
+    // Branding reveal (~660ms) + brief hold (~400ms) -> slide curtain up (~700ms)
+    setTimeout(() => {
+      document.documentElement.classList.add('is-revealing');
+      curtain.classList.add('is-lifting');
+      authEntrancePlayed = true;
+    }, 1060);
+    // Clean up DOM and classes after full sequence (~1.9s total)
+    setTimeout(() => {
+      curtain.remove();
+      document.documentElement.classList.remove('is-launching', 'is-revealing');
+    }, 1900);
+  }
+
   function init() {
     state = KM.state = KM.Storage.load();
     const app = $('#app'); const welcome = $('#welcome-screen');
@@ -854,6 +883,7 @@
       document.body.classList.remove('in-app');
       mountHero();
     }
+    runLaunchCurtain();
   }
 
   KM.App = {

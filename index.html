@@ -40,12 +40,30 @@
         if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.setAttribute('data-theme', 'dark');
         }
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!reduce) {
+          document.documentElement.classList.add('is-launching');
+        }
       } catch (_) {}
     })();
   </script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
+  <!-- ONE-TIME LAUNCH CURTAIN -->
+  <div id="launch-curtain" class="launch-curtain" aria-hidden="true">
+    <div class="lc-bg">
+      <div class="lc-orb lc-orb-1"></div>
+      <div class="lc-orb lc-orb-2"></div>
+      <div class="lc-grid"></div>
+    </div>
+    <div class="lc-center">
+      <span class="lc-logo">
+        <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#10B981"/><path d="M10.5 8.5v15M10.5 16l8.2-7.5M10.5 16l9 7.5" stroke="#06241B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.4" cy="9.4" r="2.1" fill="#A7F3D0"/></svg>
+      </span>
+      <span class="lc-wordmark"><span class="lc-ch" style="--i:0">K</span><span class="lc-ch" style="--i:1">a</span><span class="lc-ch" style="--i:2">s</span><span class="lc-ch" style="--i:3">M</span><span class="lc-ch" style="--i:4">a</span><span class="lc-ch" style="--i:5">t</span><span class="lc-ch" style="--i:6">e</span></span>
+    </div>
+  </div>
   <!-- AUTHENTICATION ENTRY (Split-screen SaaS) -->
   <div id="welcome-screen" class="auth-screen" aria-label="KasMate authentication">
     <div class="auth-shell">
