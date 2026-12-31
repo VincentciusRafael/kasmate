@@ -291,35 +291,38 @@
       renderer.toneMappingExposure = 1.12;
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(31, 1, 0.1, 40);
-      camera.position.set(0, 0.05, 6.4);
+      const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
+      camera.position.set(0, 0.12, 8.6);
 
-      scene.add(new THREE.AmbientLight(0x94a3b8, 0.45));
-      const key = new THREE.DirectionalLight(0xffffff, 1.55); key.position.set(2.5, 4, 4); scene.add(key);
-      const glow = new THREE.PointLight(0x10B981, 2.4, 12, 2); glow.position.set(-2.6, -1.2, 2.4); scene.add(glow);
+      scene.add(new THREE.AmbientLight(0xcbd5e1, 0.55));
+      const key = new THREE.DirectionalLight(0xffffff, 1.35); key.position.set(3, 4.5, 4.5); scene.add(key);
+      const rim = new THREE.DirectionalLight(0x6ee7b7, 0.65); rim.position.set(-3.5, 1.8, -3); scene.add(rim);
+      const glow = new THREE.PointLight(0x10B981, 1.9, 14, 2); glow.position.set(-2.4, -1.4, 2.8); scene.add(glow);
 
       const palette = HEALTH_PALETTE[level] || HEALTH_PALETTE.safe;
-      const root = new THREE.Group(); scene.add(root);
+      const root = new THREE.Group();
+      root.scale.setScalar(0.92);
+      scene.add(root);
 
       const coreMat = new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color(palette.hot), metalness: 0.55, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08,
-        emissive: new THREE.Color(palette.deep), emissiveIntensity: 0.55, flatShading: true, envMapIntensity: 1.1
+        color: new THREE.Color(palette.hot), metalness: 0.45, roughness: 0.22, clearcoat: 0.85, clearcoatRoughness: 0.14,
+        emissive: new THREE.Color(palette.deep), emissiveIntensity: 0.45, flatShading: true, envMapIntensity: 1.0
       });
-      const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.18, 1), coreMat); root.add(core);
+      const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.12, 1), coreMat); root.add(core);
 
-      const shellMat = new THREE.MeshPhysicalMaterial({ color: 0x0f2338, metalness: 0.9, roughness: 0.2, clearcoat: 1, transparent: true, opacity: 0.34, envMapIntensity: 1.1 });
-      const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.58, 1), shellMat); root.add(shell);
-      const wireMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(palette.rim), wireframe: true, transparent: true, opacity: 0.32 });
-      const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(1.6, 1), wireMat); root.add(wire);
+      const shellMat = new THREE.MeshPhysicalMaterial({ color: 0x0b221e, metalness: 0.82, roughness: 0.24, clearcoat: 0.9, transparent: true, opacity: 0.28, envMapIntensity: 1.0 });
+      const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 1), shellMat); root.add(shell);
+      const wireMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(palette.rim), wireframe: true, transparent: true, opacity: 0.26 });
+      const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(1.52, 1), wireMat); root.add(wire);
 
-      const ringMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(palette.hot), metalness: 0.8, roughness: 0.22, emissive: new THREE.Color(palette.deep), emissiveIntensity: 0.7 });
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.93, 0.038, 14, 120), ringMat);
-      ring.rotation.set(1.18, 0.1, 0.32); root.add(ring);
-      const ringThin = new THREE.Mesh(new THREE.TorusGeometry(2.14, 0.012, 10, 120), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.36 }));
+      const ringMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(palette.hot), metalness: 0.72, roughness: 0.26, emissive: new THREE.Color(palette.deep), emissiveIntensity: 0.55 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.034, 14, 108), ringMat);
+      ring.rotation.set(1.18, 0.12, 0.32); root.add(ring);
+      const ringThin = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.011, 10, 108), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.28 }));
       ringThin.rotation.set(-0.85, 0.35, -0.22); root.add(ringThin);
 
-      const moonMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(palette.rim), metalness: 0.55, roughness: 0.18, emissive: new THREE.Color(palette.deep), emissiveIntensity: 0.4 });
-      const moon = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 18), moonMat); moon.position.set(1.72, 0.86, 0.5); root.add(moon);
+      const moonMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(palette.rim), metalness: 0.5, roughness: 0.22, emissive: new THREE.Color(palette.deep), emissiveIntensity: 0.35 });
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 16), moonMat); moon.position.set(1.56, 0.82, 0.42); root.add(moon);
 
       const target = {
         hot: new THREE.Color(palette.hot), deep: new THREE.Color(palette.deep), rim: new THREE.Color(palette.rim), glow: new THREE.Color(palette.glow)

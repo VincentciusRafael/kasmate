@@ -121,7 +121,7 @@
               foot: `Net margin <strong>${sum.marginPct.toFixed(1)}%</strong> · ${U().esc(sum.periodLabel.toLowerCase())}${sum.refunds > 0 ? ` · after ${F().money(sum.refunds, country)} refunds` : ''}`
             })}
             ${kpiCard({
-              label: 'Total expenses', icon: 'arrow-down-left', tone: 'slate', value: sum.expenses, country, className: 'enter-up',
+              label: 'Total expenses', icon: 'trending-down', tone: 'slate', value: sum.expenses, country, className: 'enter-up',
               chip: `${sum.metrics.expensesCount} entr${sum.metrics.expensesCount === 1 ? 'y' : 'ies'}`,
               foot: `<strong>${sum.metrics.expenseRatioPct.toFixed(1)}%</strong> of revenue · excludes personal withdrawals`
             })}

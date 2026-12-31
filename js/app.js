@@ -46,38 +46,63 @@
   let moreSheetPrevFocus = null;
   let moreSheetHistoryPushed = false;
   let moreSheetCloseTimer = null;
+  let authEntrancePlayed = false;
 
-  /* ------------------------------- Welcome hero ------------------------------ */
-  function mountHero() {
-    const welcome = $('#welcome-screen');
-    if (!welcome || welcome.classList.contains('is-hidden')) return;
-    const canvas = $('#hero-canvas');
-    const stage = $('.welcome-stage');
-    const fb = $('#hero-fallback');
-    if (fb && fb.dataset.ready !== '1') {
-      fb.dataset.ready = '1';
-      fb.innerHTML = `<div class="hf-glow"></div><div class="hf-ring hf-ring-1"></div><div class="hf-ring hf-ring-2"></div><div class="hf-ring hf-ring-3"></div><div class="hf-core"><span></span></div><span class="hf-gem hf-gem-1"></span><span class="hf-gem hf-gem-2"></span><span class="hf-coin hf-coin-1"></span><span class="hf-coin hf-coin-2"></span><span class="hf-coin hf-coin-3"></span><span class="hf-pebble"></span>`;
-    }
-    if (heroHandle) { try { heroHandle.dispose(); } catch (_) { /* ignore */ } heroHandle = null; }
-    let handle = null;
-    try { handle = KM.ThreeScene.mountHero(canvas); } catch (err) { console.warn('[KasMate] Hero mount error', err); }
-    if (handle) {
-      heroHandle = handle;
-      if (stage) { stage.classList.add('hero-3d'); stage.classList.remove('hero-no-webgl'); }
-      if (canvas) canvas.style.display = '';
-    } else {
-      if (stage) { stage.classList.remove('hero-3d'); stage.classList.add('hero-no-webgl'); }
-      if (canvas) canvas.style.display = 'none';
-    }
+  /* ------------------------------- Theme helper ------------------------------ */
+  const THEME_KEY = 'kasmate.theme';
+  function getTheme() {
+    return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   }
+  function syncThemeButtons() {
+    const isDark = getTheme() === 'dark';
+    const icon = KM.Icons.get(isDark ? 'sun' : 'moon', 18);
+    const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+    $$('.theme-toggle').forEach((btn) => {
+      btn.innerHTML = icon;
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('aria-pressed', String(isDark));
+      btn.setAttribute('title', label);
+    });
+  }
+  function toggleTheme() {
+    const next = getTheme() === 'dark' ? 'light' : 'dark';
+    if (next === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+    try { localStorage.setItem(THEME_KEY, next); } catch (_) { /* ignore */ }
+    syncThemeButtons();
+  }
+
+  /* ------------------------------- Auth screen ------------------------------- */
+  function mountHero() { /* Replaced by minimal CSS auth branding panel */ }
   function disposeHero() {
     if (heroHandle) { try { heroHandle.dispose(); } catch (_) { /* ignore */ } heroHandle = null; }
+  }
+
+  function setAuthMode(mode) {
+    const isReg = mode === 'register';
+    const tabLogin = $('#auth-tab-login');
+    const tabReg = $('#auth-tab-register');
+    const formLogin = $('#auth-form-login');
+    const formReg = $('#auth-form-register');
+    const heading = $('#auth-heading');
+    const sub = $('#auth-subheading');
+    if (tabLogin) { tabLogin.classList.toggle('is-active', !isReg); tabLogin.setAttribute('aria-selected', String(!isReg)); }
+    if (tabReg) { tabReg.classList.toggle('is-active', isReg); tabReg.setAttribute('aria-selected', String(isReg)); }
+    if (formLogin) formLogin.hidden = isReg;
+    if (formReg) formReg.hidden = !isReg;
+    if (heading) heading.textContent = isReg ? 'Create your account' : 'Welcome back';
+    if (sub) sub.textContent = isReg
+      ? 'Set up your local KasMate workspace in seconds.'
+      : 'Sign in to continue to your KasMate workspace.';
+    const le = $('#login-error'); if (le) le.hidden = true;
+    const re = $('#reg-error'); if (re) re.hidden = true;
   }
 
   function initWelcome() {
     const welcome = $('#welcome-screen');
     if (!welcome) return;
     KM.Icons.hydrate(welcome);
+    syncThemeButtons();
     const y = $('#welcome-year'); if (y) y.textContent = String(new Date().getFullYear());
     const bs = $('#welcome-business');
     if (bs) {
@@ -86,16 +111,108 @@
       bs.innerHTML = presets.map((p) => `<option value="${esc(p.name)}">${esc(p.name)} · ${esc(p.note)}</option>`).join('');
       bs.value = state.settings.businessName;
     }
-    const cs = $('#welcome-country');
-    if (cs) cs.value = state.app.activeCountry;
-    const btn = $('#welcome-enter');
-    if (btn && btn.dataset.bound !== '1') { btn.dataset.bound = '1'; btn.addEventListener('click', enterWorkspace); }
+    const cs = $('#welcome-country'); if (cs) cs.value = state.app.activeCountry;
+    const rcs = $('#reg-country'); if (rcs) rcs.value = state.app.activeCountry;
+    const lemail = $('#login-email'); if (lemail && !lemail.value) lemail.value = state.settings.email || 'ayu@kopisenja.example';
+
+    if (welcome.dataset.authBound === '1') return;
+    welcome.dataset.authBound = '1';
+
+    const authTheme = $('#auth-theme-toggle');
+    if (authTheme) authTheme.addEventListener('click', toggleTheme);
+
+    // One-time initial-load entrance animation for branding + auth card
+    if (!authEntrancePlayed && !welcome.classList.contains('is-hidden')) {
+      authEntrancePlayed = true;
+      const reduced = document.documentElement.classList.contains('reduce-motion') ||
+        (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (!reduced) {
+        welcome.classList.add('is-entering');
+        setTimeout(() => { welcome.classList.remove('is-entering'); }, 950);
+      }
+    }
+
+    const demoBtn = $('#auth-demo-enter');
+    if (demoBtn) demoBtn.addEventListener('click', () => {
+      const err = $('#login-error'); if (err) err.hidden = true;
+      demoBtn.classList.add('is-loading');
+      demoBtn.disabled = true;
+      setTimeout(() => {
+        demoBtn.classList.remove('is-loading');
+        demoBtn.disabled = false;
+        enterWorkspace();
+      }, 180);
+    });
+
+    const tabLogin = $('#auth-tab-login');
+    const tabReg = $('#auth-tab-register');
+    if (tabLogin) tabLogin.addEventListener('click', () => setAuthMode('login'));
+    if (tabReg) tabReg.addEventListener('click', () => setAuthMode('register'));
+
+    $$('[data-pw-toggle]', welcome).forEach((btn) => {
+      btn.innerHTML = KM.Icons.get('eye', 16);
+      btn.addEventListener('click', () => {
+        const target = $('#' + btn.getAttribute('data-pw-toggle'));
+        if (!target) return;
+        const show = target.type === 'password';
+        target.type = show ? 'text' : 'password';
+        btn.innerHTML = KM.Icons.get(show ? 'eye-off' : 'eye', 16);
+        btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      });
+    });
+
+    const loginForm = $('#auth-form-login');
+    if (loginForm) loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const err = $('#login-error');
+      const email = ($('#login-email') || {}).value || '';
+      if (!email.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+        if (err) { err.textContent = 'Enter a valid email address to sign in.'; err.hidden = false; }
+        return;
+      }
+      if (err) err.hidden = true;
+      state.settings.email = email.trim();
+      const submitBtn = $('#welcome-enter');
+      if (submitBtn) { submitBtn.classList.add('is-loading'); submitBtn.disabled = true; }
+      setTimeout(() => {
+        if (submitBtn) { submitBtn.classList.remove('is-loading'); submitBtn.disabled = false; }
+        enterWorkspace();
+      }, 220);
+    });
+
+    const regForm = $('#auth-form-register');
+    if (regForm) regForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const err = $('#reg-error');
+      const name = (($('#reg-name') || {}).value || '').trim();
+      const biz = (($('#reg-business') || {}).value || '').trim();
+      const email = (($('#reg-email') || {}).value || '').trim();
+      const pw = (($('#reg-password') || {}).value || '');
+      if (!name) { if (err) { err.textContent = 'Please enter your full name.'; err.hidden = false; } return; }
+      if (!biz) { if (err) { err.textContent = 'Please enter your business name.'; err.hidden = false; } return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { if (err) { err.textContent = 'Enter a valid email address.'; err.hidden = false; } return; }
+      if (pw.length < 6) { if (err) { err.textContent = 'Password must be at least 6 characters.'; err.hidden = false; } return; }
+      if (err) err.hidden = true;
+      state.settings.ownerName = name;
+      state.settings.businessName = biz;
+      state.settings.email = email;
+      const rc = $('#reg-country');
+      if (rc && KM.COUNTRIES[rc.value]) state.app.activeCountry = rc.value;
+      const submitBtn = $('#auth-register-submit');
+      if (submitBtn) { submitBtn.classList.add('is-loading'); submitBtn.disabled = true; }
+      setTimeout(() => {
+        if (submitBtn) { submitBtn.classList.remove('is-loading'); submitBtn.disabled = false; }
+        enterWorkspace(true);
+      }, 220);
+    });
   }
 
-  function enterWorkspace() {
-    const bs = $('#welcome-business'); const cs = $('#welcome-country');
-    if (bs && bs.value) state.settings.businessName = bs.value;
-    if (cs && KM.COUNTRIES[cs.value]) state.app.activeCountry = cs.value;
+  function enterWorkspace(fromRegister) {
+    if (!fromRegister) {
+      const bs = $('#welcome-business'); const cs = $('#welcome-country');
+      if (bs && bs.value) state.settings.businessName = bs.value;
+      if (cs && KM.COUNTRIES[cs.value]) state.app.activeCountry = cs.value;
+    }
     state.app.entered = true;
     state.app.activeView = 'dashboard';
     KM.Storage.save(state);
@@ -272,6 +389,7 @@
             <div class="dp-foot">${KM.Icons.get('info', 13)} Figures are never converted or mixed between countries.</div>
           </div>` : ''}
         </div>
+        <button type="button" class="icon-btn topbar-icon theme-toggle" id="topbar-theme-toggle" aria-label="Toggle dark mode" title="Toggle theme">${KM.Icons.get(getTheme() === 'dark' ? 'sun' : 'moon', 18)}</button>
         <div class="dropdown dropdown-notif ${dropdownOpen === 'notifications' ? 'is-open' : ''}">
           <button type="button" class="icon-btn topbar-icon" data-dropdown-toggle="notifications" aria-haspopup="menu" aria-expanded="${dropdownOpen === 'notifications'}" aria-label="Notifications${notifCount ? `, ${notifCount} unread` : ', none unread'}" data-focus="toggle-notifications">
             ${KM.Icons.get('bell', 19)}${notifCount ? `<span class="icon-badge">${notifCount > 9 ? '9+' : notifCount}</span>` : ''}
@@ -304,6 +422,8 @@
       </div>`;
 
     /* Bind topbar controls */
+    const topTheme = $('#topbar-theme-toggle');
+    if (topTheme) topTheme.addEventListener('click', toggleTheme);
     el.querySelectorAll('[data-dropdown-toggle]').forEach((btn) => btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const name = btn.getAttribute('data-dropdown-toggle');
