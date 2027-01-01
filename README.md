@@ -11,7 +11,7 @@
 - **Language:** `EN | ID` toggle in the header and welcome screen; choice saved under `kasmate.lang`. Navigation, Smart Entry, tax, invoices and common labels flip; demo data, numbers and currency stay identical. Some untranslated dynamic sentences may remain in English.
 - **PWA:** `manifest.webmanifest`, `sw.js`, `icons/icon-192.png`, `icons/icon-512.png`, plus offline notice and install button (`js/pwa.js`). The service worker never caches `/api/*` or non-GET requests. CDN scripts (Tailwind, fonts, Chart.js, Three.js, Tesseract) are not precached, so those extras need network on first use.
 - **Tax Readiness Score:** card inside Tax Estimator (0–100 from pending items, overdue invoices, categorized expenses, credit sales with customer names) plus an amber/red allowance warning when taxable revenue passes 100% of the illustrative allowance.
-- **Database (optional, not wired yet):** `supabase/migrations/20270101000000_init_kasmate.sql` defines `profiles`, `transactions`, `invoices` with owner-only RLS. Apply manually in the Supabase SQL Editor. The app does not read/write Supabase yet.
+- **Database (optional, not wired yet):** `supabase/migrations/` defines the additive Supabase/PostgreSQL schema (13 tables: profiles, workspaces, workspace membership, tax settings, preferences/settings, accountant metadata, document sequences, transactions, invoices, invoice items, and an AI model registry) with RLS on every exposed table, plus `supabase/seed.sql` (registry reference rows only) and pgTAP tests in `supabase/tests/`. See `docs/DATABASE_ARCHITECTURE.md` and the other database docs in `docs/`. The app still keeps its books in browser `localStorage` and does not read/write Supabase yet.
 
 ---
 
