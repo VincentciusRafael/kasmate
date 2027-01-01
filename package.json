@@ -6,7 +6,7 @@
   "description": "KasMate — Simple Books & Tax Readiness",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && node scripts/check.mjs",
+    "build": "tsc --noEmit && node scripts/check.mjs && node scripts/build.mjs",
     "check": "node scripts/check.mjs"
   },
   "dependencies": {
