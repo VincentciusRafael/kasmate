@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en" class="js">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1220" />
+  <meta name="description" content="KasMate — simple books, tax readiness and invoices for small businesses in Indonesia, India and US export." />
+  <title>KasMate — Simple Books &amp; Tax Readiness</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KasMate" />
+  <meta name="mobile-web-app-capable" content="yes" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              navy: { 950: '#080E1A', 900: '#0B1220', 800: '#101828', 700: '#172033', 600: '#263247' },
+              emerald: { DEFAULT: '#10B981', 600: '#059669' },
+              brandblue: '#3B82F6'
+            },
+            fontFamily: {
+              sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+              display: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'sans-serif']
+            }
+          }
+        }
+      };
+    }
+  </script>
+
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('kasmate.theme');
+        if (t === 'dark' || (!t && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!reduce) {
+          document.documentElement.classList.add('is-launching');
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- ONE-TIME LAUNCH CURTAIN -->
+  <div id="launch-curtain" class="launch-curtain" aria-hidden="true">
+    <div class="lc-bg">
+      <div class="lc-orb lc-orb-1"></div>
+      <div class="lc-orb lc-orb-2"></div>
+      <div class="lc-grid"></div>
+    </div>
+    <div class="lc-center">
+      <span class="lc-logo">
+        <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#10B981"/><path d="M10.5 8.5v15M10.5 16l8.2-7.5M10.5 16l9 7.5" stroke="#06241B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.4" cy="9.4" r="2.1" fill="#A7F3D0"/></svg>
+      </span>
+      <span class="lc-wordmark"><span class="lc-ch" style="--i:0">K</span><span class="lc-ch" style="--i:1">a</span><span class="lc-ch" style="--i:2">s</span><span class="lc-ch" style="--i:3">M</span><span class="lc-ch" style="--i:4">a</span><span class="lc-ch" style="--i:5">t</span><span class="lc-ch" style="--i:6">e</span></span>
+    </div>
+  </div>
+  <!-- AUTHENTICATION ENTRY (Split-screen SaaS) -->
+  <div id="welcome-screen" class="auth-screen" aria-label="KasMate authentication">
+    <div class="auth-shell">
+      <aside class="auth-brand-panel" aria-label="About KasMate">
+        <div class="auth-brand-bg" aria-hidden="true">
+          <div class="auth-orb auth-orb-1"></div>
+          <div class="auth-orb auth-orb-2"></div>
+          <div class="auth-grid-lines"></div>
+        </div>
+        <div class="auth-brand-inner">
+          <div class="auth-logo">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#10B981"/><path d="M10.5 8.5v15M10.5 16l8.2-7.5M10.5 16l9 7.5" stroke="#06241B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.4" cy="9.4" r="2.1" fill="#A7F3D0"/></svg>
+            </span>
+            <span class="auth-wordmark" aria-label="KasMate"><span class="auth-ch" aria-hidden="true" style="--i:0">K</span><span class="auth-ch" aria-hidden="true" style="--i:1">a</span><span class="auth-ch" aria-hidden="true" style="--i:2">s</span><span class="auth-ch" aria-hidden="true" style="--i:3">M</span><span class="auth-ch" aria-hidden="true" style="--i:4">a</span><span class="auth-ch" aria-hidden="true" style="--i:5">t</span><span class="auth-ch" aria-hidden="true" style="--i:6">e</span></span>
+          </div>
+
+          <div class="auth-brand-copy">
+            <h1>Business finance,<br />simplified.</h1>
+            <p>Record transactions from plain text or receipt photos, verify every number, and keep your books audit-ready.</p>
+          </div>
+
+          <ul class="auth-highlights" aria-label="Key capabilities">
+            <li><span class="auth-hl-ico" data-icon="sparkles"></span><div><strong>Smart receipt &amp; text entry</strong><small>Itemized extraction with line-level verification</small></div></li>
+            <li><span class="auth-hl-ico" data-icon="calculator"></span><div><strong>Multi-country tax estimates</strong><small>Indonesia (IDR), India (INR) &amp; US Export (USD)</small></div></li>
+            <li><span class="auth-hl-ico" data-icon="shield"></span><div><strong>Traceable Audit Cards</strong><small>Every calculation shows its inputs and rule</small></div></li>
+            <li><span class="auth-hl-ico" data-icon="lock"></span><div><strong>Private &amp; local-first</strong><small>Stored securely in this browser on your device</small></div></li>
+          </ul>
+
+          <div class="auth-brand-foot">
+            <span>© <span id="welcome-year"></span> KasMate</span>
+            <span>Local workspace · No cloud required</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="auth-form-panel">
+        <div class="auth-top-bar">
+          <div class="auth-mobile-logo">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#10B981"/><path d="M10.5 8.5v15M10.5 16l8.2-7.5M10.5 16l9 7.5" stroke="#06241B" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.4" cy="9.4" r="2.1" fill="#A7F3D0"/></svg>
+            </span>
+            <span class="auth-wordmark-dark" aria-label="KasMate"><span class="auth-ch" aria-hidden="true" style="--i:0">K</span><span class="auth-ch" aria-hidden="true" style="--i:1">a</span><span class="auth-ch" aria-hidden="true" style="--i:2">s</span><span class="auth-ch" aria-hidden="true" style="--i:3">M</span><span class="auth-ch" aria-hidden="true" style="--i:4">a</span><span class="auth-ch" aria-hidden="true" style="--i:5">t</span><span class="auth-ch" aria-hidden="true" style="--i:6">e</span></span>
+          </div>
+          <button type="button" class="icon-btn theme-toggle" id="auth-theme-toggle" aria-label="Toggle dark mode" title="Toggle theme"></button>
+        </div>
+
+        <div class="auth-card">
+          <div class="auth-card-head">
+            <h2 id="auth-heading">Welcome back</h2>
+            <p id="auth-subheading">Sign in to continue to your KasMate workspace.</p>
+          </div>
+
+          <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button type="button" class="auth-tab is-active" id="auth-tab-login" role="tab" aria-selected="true" aria-controls="auth-form-login">Sign in</button>
+            <button type="button" class="auth-tab" id="auth-tab-register" role="tab" aria-selected="false" aria-controls="auth-form-register">Create account</button>
+          </div>
+
+          <!-- Login Form -->
+          <form id="auth-form-login" class="auth-form" role="tabpanel" aria-labelledby="auth-tab-login" novalidate>
+            <label class="auth-field">
+              <span>Email address</span>
+              <span class="input-wrap">
+                <span class="input-ico" data-icon="mail"></span>
+                <input type="email" id="login-email" autocomplete="email" placeholder="you@business.com" required />
+              </span>
+            </label>
+            <label class="auth-field">
+              <span>Password</span>
+              <span class="input-wrap">
+                <span class="input-ico" data-icon="lock"></span>
+                <input type="password" id="login-password" autocomplete="current-password" placeholder="Enter your password" />
+                <button type="button" class="input-action" data-pw-toggle="login-password" aria-label="Show password"></button>
+              </span>
+            </label>
+            <div class="auth-row">
+              <label class="auth-check"><input type="checkbox" id="login-remember" checked /><span>Keep me signed in on this device</span></label>
+            </div>
+            <label class="auth-field">
+              <span>Workspace</span>
+              <select id="welcome-business" aria-label="Business"></select>
+            </label>
+            <label class="auth-field">
+              <span>Starting country</span>
+              <select id="welcome-country" aria-label="Starting country">
+                <option value="ID">Indonesia · IDR</option>
+                <option value="IN">India · INR</option>
+                <option value="US">US Export · USD</option>
+              </select>
+            </label>
+            <p class="auth-error" id="login-error" role="alert" hidden></p>
+            <button type="submit" id="welcome-enter" class="btn btn-primary btn-lg btn-block auth-submit">
+              <span class="btn-label">Sign in to workspace</span>
+              <span data-icon="arrow-right"></span>
+            </button>
+            <button type="button" id="auth-demo-enter" class="btn btn-secondary btn-lg btn-block auth-demo-btn">
+              <span data-icon="sparkles"></span>
+              <span class="btn-label">Demo Workspace</span>
+            </button>
+          </form>
+
+          <!-- Register Form -->
+          <form id="auth-form-register" class="auth-form" role="tabpanel" aria-labelledby="auth-tab-register" hidden novalidate>
+            <label class="auth-field">
+              <span>Full name</span>
+              <span class="input-wrap">
+                <span class="input-ico" data-icon="user"></span>
+                <input type="text" id="reg-name" autocomplete="name" placeholder="e.g. Ayu Prameswari" required />
+              </span>
+            </label>
+            <label class="auth-field">
+              <span>Business name</span>
+              <span class="input-wrap">
+                <span class="input-ico" data-icon="landmark"></span>
+                <input type="text" id="reg-business" placeholder="e.g. Kopi Senja Nusantara" required />
+              </span>
+            </label>
+            <label class="auth-field">
+              <span>Email address</span>
+              <span class="input-wrap">
+                <span class="input-ico" data-icon="mail"></span>
+                <input type="email" id="reg-email" autocomplete="email" placeholder="you@business.com" required />
+              </span>
+            </label>
+            <label class="auth-field">
+              <span>Password</span>
+              <span class="input-wrap">
+                <span class="input-ico" data-icon="lock"></span>
+                <input type="password" id="reg-password" autocomplete="new-password" placeholder="At least 6 characters" required />
+                <button type="button" class="input-action" data-pw-toggle="reg-password" aria-label="Show password"></button>
+              </span>
+            </label>
+            <label class="auth-field">
+              <span>Starting country</span>
+              <select id="reg-country" aria-label="Starting country">
+                <option value="ID">Indonesia · IDR</option>
+                <option value="IN">India · INR</option>
+                <option value="US">US Export · USD</option>
+              </select>
+            </label>
+            <p class="auth-error" id="reg-error" role="alert" hidden></p>
+            <button type="submit" id="auth-register-submit" class="btn btn-primary btn-lg btn-block auth-submit">
+              <span class="btn-label">Create workspace</span>
+              <span data-icon="arrow-right"></span>
+            </button>
+          </form>
+
+          <p class="auth-note">
+            <span data-icon="lock"></span>
+            <span>All financial data stays privately in your browser’s local storage. No external server receives your records.</span>
+          </p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- APPLICATION SHELL -->
+  <div id="app" class="app is-hidden">
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation"></aside>
+    <div id="sidebar-overlay" class="sidebar-overlay" hidden></div>
+    <div class="app-main">
+      <header id="topbar" class="topbar"></header>
+      <main id="view-root" class="view-root" tabindex="-1"></main>
+    </div>
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Primary mobile navigation"></nav>
+    <div id="more-sheet-root"></div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- Data visualization & 3D (CDN) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- KasMate modules (classic scripts so index.html works directly from file://) -->
+  <script defer src="js/icons.js"></script>
+  <script defer src="js/country-rules.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/calculator.js"></script>
+  <script defer src="js/transactions.js"></script>
+  <script defer src="js/i18n.js"></script>
+  <script defer src="js/parser.js"></script>
+  <script defer src="js/ai-parser.js"></script>
+  <script defer src="js/receipt-parser.js"></script>
+  <script defer src="js/image-processor.js"></script>
+  <script defer src="js/invoices.js"></script>
+  <script defer src="js/animations.js"></script>
+  <script defer src="js/charts.js"></script>
+  <script defer src="js/three-scene.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/views-dashboard.js"></script>
+  <script defer src="js/views-smart-entry.js"></script>
+  <script defer src="js/views-cashbook.js"></script>
+  <script defer src="js/views-tax.js"></script>
+  <script defer src="js/views-invoices.js"></script>
+  <script defer src="js/views-misc.js"></script>
+  <script defer src="js/pwa.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
