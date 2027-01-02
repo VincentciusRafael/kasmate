@@ -202,7 +202,7 @@ async function generateDraft(req: ParseRequest): Promise<{ draft: AiDraft; model
   const models = [
     process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
     // shortcut: lite fallback chosen for latency; gemini-3.5-flash took >60s on a trivial prompt in testing.
-    process.env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash-lite",
+    process.env.GEMINI_FALLBACK_MODEL || "gemini-3.1-flash",
   ];
   const prompt = buildPrompt(req);
   for (const model of models) {
